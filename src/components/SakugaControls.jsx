@@ -31,13 +31,7 @@ export function SakugaToastHost() {
     <sakuga-toast
       ref={toastRef}
       duration="2.6"
-      style={{
-        position: 'fixed',
-        bottom: '24px',
-        left: '24px',
-        zIndex: 2500,
-        pointerEvents: 'auto',
-      }}
+      class="p3-toast-host"
     />
   );
 }
@@ -139,14 +133,16 @@ export function SakugaToggle({
   }, []);
 
   return (
-    <sakuga-toggle
-      ref={ref}
-      label={label}
-      checked={checked ? '' : undefined}
-      disabled={disabled ? '' : undefined}
-      class={compact ? 'p3-compact-toggle' : undefined}
-      style={style}
-    />
+    <span className="p3-toggle-slot">
+      <sakuga-toggle
+        ref={ref}
+        label={label}
+        checked={checked ? '' : undefined}
+        disabled={disabled ? '' : undefined}
+        class={compact ? 'p3-compact-toggle' : undefined}
+        style={style}
+      />
+    </span>
   );
 }
 
@@ -209,5 +205,354 @@ export function SakugaSlider({
       disabled={disabled ? '' : undefined}
       style={{ '--sk-slider-width': width, display: 'block', ...style }}
     />
+  );
+}
+
+/**
+ * React wrapper for <sakuga-checkbox>. Syncs checked state and bridges change events.
+ */
+export function SakugaCheckbox({
+  checked = false,
+  onChange,
+  disabled = false,
+  children,
+  style,
+  className,
+}) {
+  const ref = useRef(null);
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    if (Boolean(el.checked) !== Boolean(checked)) {
+      el.checked = Boolean(checked);
+    }
+  }, [checked]);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const handleChange = () => {
+      onChangeRef.current?.(Boolean(el.checked));
+    };
+    el.addEventListener('change', handleChange);
+    return () => el.removeEventListener('change', handleChange);
+  }, []);
+
+  return (
+    <sakuga-checkbox
+      ref={ref}
+      checked={checked ? '' : undefined}
+      disabled={disabled ? '' : undefined}
+      class={className}
+      style={style}
+    >
+      {children}
+    </sakuga-checkbox>
+  );
+}
+
+/**
+ * React wrapper for <sakuga-radio>. Accepts options=[{ value, label }] and syncs value.
+ */
+export function SakugaRadio({
+  options = [],
+  value,
+  onChange,
+  label = 'Options',
+  disabled = false,
+  horizontal = false,
+  style,
+  className,
+}) {
+  const ref = useRef(null);
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || value === undefined) return;
+    if (String(el.value) !== String(value)) {
+      el.value = String(value);
+    }
+  }, [value]);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const handleChange = () => {
+      onChangeRef.current?.(el.value);
+    };
+    el.addEventListener('change', handleChange);
+    return () => el.removeEventListener('change', handleChange);
+  }, []);
+
+  const optionsKey = options.map((o) => `${o.value}:${o.label}`).join('|');
+
+  return (
+    <sakuga-radio
+      key={optionsKey}
+      ref={ref}
+      label={label}
+      value={value}
+      disabled={disabled ? '' : undefined}
+      class={[horizontal ? 'p3-radio-horizontal' : '', className].filter(Boolean).join(' ') || undefined}
+      style={style}
+    >
+      {options.map((opt) => (
+        <option key={opt.value} value={opt.value} selected={opt.value === value}>
+          {opt.label}
+        </option>
+      ))}
+    </sakuga-radio>
+  );
+}
+
+/**
+ * React wrapper for <sakuga-input>. Kicks up anime dust at the caret on every keystroke.
+ */
+export function SakugaInput({
+  value = '',
+  onChange,
+  onEnter,
+  placeholder = '',
+  label = 'Text input',
+  type = 'text',
+  disabled = false,
+  width = '100%',
+  style,
+  className,
+}) {
+  const ref = useRef(null);
+  const onChangeRef = useRef(onChange);
+  const onEnterRef = useRef(onEnter);
+  onChangeRef.current = onChange;
+  onEnterRef.current = onEnter;
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    if (String(el.value) !== String(value)) {
+      el.value = String(value);
+    }
+  }, [value]);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const handleInput = () => {
+      onChangeRef.current?.(el.value);
+    };
+    const handleKeyDown = (e) => {
+      if (e.key === 'Enter' && onEnterRef.current) {
+        e.preventDefault();
+        onEnterRef.current(el.value);
+      }
+    };
+    el.addEventListener('input', handleInput);
+    el.addEventListener('keydown', handleKeyDown);
+    return () => {
+      el.removeEventListener('input', handleInput);
+      el.removeEventListener('keydown', handleKeyDown);
+    };
+  }, []);
+
+  return (
+    <sakuga-input
+      ref={ref}
+      value={value}
+      placeholder={placeholder}
+      label={label}
+      type={type}
+      disabled={disabled ? '' : undefined}
+      class={className}
+      style={{ '--sk-input-width': width, display: 'block', width, ...style }}
+    />
+  );
+}
+
+/**
+ * React wrapper for <sakuga-tabs>. Accepts tabs=[{ value, label }] and syncs active value.
+ */
+export function SakugaTabs({
+  tabs = [],
+  value,
+  onChange,
+  label = 'Sections',
+  style,
+  className,
+}) {
+  const ref = useRef(null);
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
+
+  const selectedIndex = Math.max(
+    0,
+    tabs.findIndex((t) => String(t.value) === String(value))
+  );
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    if (el.selected !== selectedIndex) {
+      el.selected = selectedIndex;
+    }
+  }, [selectedIndex]);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const handleChange = (e) => {
+      const detail = e.detail || {};
+      const matched = tabs[detail.index];
+      onChangeRef.current?.(matched ? matched.value : detail.value, detail.index);
+    };
+    el.addEventListener('change', handleChange);
+    return () => el.removeEventListener('change', handleChange);
+  }, [tabs]);
+
+  const tabsKey = tabs.map((t) => `${t.value}:${t.label}`).join('|');
+
+  return (
+    <sakuga-tabs
+      key={tabsKey}
+      ref={ref}
+      label={label}
+      selected={String(selectedIndex)}
+      class={className}
+      style={{ display: 'block', maxWidth: '100%', ...style }}
+    >
+      {tabs.map((t) => (
+        <option key={t.value} value={t.value}>
+          {t.label}
+        </option>
+      ))}
+    </sakuga-tabs>
+  );
+}
+
+/**
+ * React wrapper for <sakuga-progress>. Accepts value in [0..1] and fires onDone when reaching 1.
+ */
+export const SakugaProgress = forwardRef(function SakugaProgress(
+  {
+    value = 0,
+    label = 'Progress',
+    doneLabel = 'MAX SYNC ✓',
+    onDone,
+    width = '100%',
+    style,
+    className,
+  },
+  forwardedRef
+) {
+  const ref = useRef(null);
+  const onDoneRef = useRef(onDone);
+  onDoneRef.current = onDone;
+
+  useImperativeHandle(forwardedRef, () => ({
+    set: (n, instant) => ref.current?.set?.(n, instant),
+    reset: () => ref.current?.reset?.(),
+    element: ref.current,
+  }));
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    if (typeof el.set === 'function') {
+      if (value <= 0 && el.done) {
+        el.reset();
+      } else {
+        el.set(value);
+      }
+    }
+  }, [value]);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const handleDone = () => onDoneRef.current?.();
+    el.addEventListener('sakuga:done', handleDone);
+    return () => el.removeEventListener('sakuga:done', handleDone);
+  }, []);
+
+  return (
+    <sakuga-progress
+      ref={ref}
+      value={String(value)}
+      label={label}
+      done-label={doneLabel}
+      class={className}
+      style={{ '--sk-progress-width': width, ...style }}
+    />
+  );
+});
+
+/**
+ * React wrapper for <sakuga-rating>. 5-star sequential pop-in rating control.
+ */
+export function SakugaRating({
+  value = 0,
+  onChange,
+  label = 'Rating',
+  disabled = false,
+  style,
+  className,
+}) {
+  const ref = useRef(null);
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    if (Number(el.value) !== Number(value)) {
+      el.value = Number(value);
+    }
+  }, [value]);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const handleChange = () => {
+      onChangeRef.current?.(Number(el.value));
+    };
+    el.addEventListener('change', handleChange);
+    return () => el.removeEventListener('change', handleChange);
+  }, []);
+
+  return (
+    <sakuga-rating
+      ref={ref}
+      value={String(value)}
+      label={label}
+      disabled={disabled ? '' : undefined}
+      class={className}
+      style={style}
+    />
+  );
+}
+
+/**
+ * React wrapper for <sakuga-tooltip>. Speech bubble tooltip with anime spring & puffs.
+ */
+export function SakugaTooltip({
+  text = 'Helpful hint!',
+  label = 'Help',
+  children,
+  style,
+  className,
+}) {
+  return (
+    <sakuga-tooltip
+      text={text}
+      label={label}
+      class={className}
+      style={style}
+    >
+      {children}
+    </sakuga-tooltip>
   );
 }

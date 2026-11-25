@@ -17,8 +17,25 @@ import {
 import { ProjectModal } from './ProjectModal';
 import { TicTacToeModal } from './TicTacToeModal';
 import { ContactModal } from './ContactModal';
+import { AchievementsPanel } from './AchievementsPanel';
 import { GithubIcon, LinkedinIcon } from './Icons';
-import { SakugaButton, SakugaToggle, SakugaSlider, showSakugaToast } from './SakugaControls';
+import {
+  ACHIEVEMENTS,
+  loadAchievementState,
+  saveAchievementState,
+  createInitialAchievementState,
+  evaluateAchievements,
+} from '../data/achievements';
+import { recordAchievementEvent, subscribeAchievementEvents } from '../utils/achievementBus';
+import {
+  SakugaButton,
+  SakugaToggle,
+  SakugaSlider,
+  SakugaCheckbox,
+  SakugaInput,
+  SakugaRating,
+  showSakugaToast,
+} from './SakugaControls';
 import confetti from 'canvas-confetti';
 import {
   Zap,
@@ -41,7 +58,11 @@ import {
   Calendar,
   MapPin,
   ShieldCheck,
-  ArrowRight
+  ArrowRight,
+  Home,
+  LayoutGrid,
+  Trophy,
+  X
 } from 'lucide-react';
 
 // Calculate astronomical lunar phase for Persona 3 Moon Phase HUD
@@ -79,6 +100,14 @@ export function Persona3Menu() {
   const [isSecretUnlocked, setIsSecretUnlocked] = useState(false);
   const [bgmMuted, setBgmMuted] = useState(() => isBgmMuted());
   const [isAudioUnlocked, setIsAudioUnlocked] = useState(false);
+  const [isMobileDrawerOpen, setIsMobileDrawerOpen] = useState(false);
+  const [archiveRating, setArchiveRating] = useState(0);
+  const [ratingBonusGiven, setRatingBonusGiven] = useState(false);
+  const [achState, setAchState] = useState(() => loadAchievementState());
+  const achStateRef = useRef(achState);
+  achStateRef.current = achState;
+  const moonTapCountRef = useRef(0);
+  const moonTapTimerRef = useRef(null);
 
   // Real-time Persona 3 Calendar Date, Time & Dark Hour Detection
   const [clockTime, setClockTime] = useState(() => {
@@ -166,6 +195,7 @@ export function Persona3Menu() {
       setIsAudioUnlocked(true);
     }
     showSakugaToast(newMuted ? 'BGM MUTED' : 'BGM ENGAGED');
+    recordAchievementEvent('SYSTEM_TUNED');
   };
 
   const handleSetBgmState = (enabled) => {
@@ -182,6 +212,7 @@ export function Persona3Menu() {
     const updated = setBgmVolume(val);
     setBgmVolumeState(updated);
     showSakugaToast(`BGM VOLUME: ${updated}%`);
+    recordAchievementEvent('SYSTEM_TUNED');
   };
 
   const handleToggleSfx = (enabled) => {
@@ -190,6 +221,7 @@ export function Persona3Menu() {
     setAudioSfxEnabled(enabled);
     if (enabled) playChime();
     showSakugaToast(enabled ? 'TACTICAL SFX: ON' : 'TACTICAL SFX: OFF');
+    recordAchievementEvent('SYSTEM_TUNED');
   };
 
   const handleToggleScanlines = (enabled) => {
@@ -198,11 +230,13 @@ export function Persona3Menu() {
     setScanlinesEnabled(enabled);
     document.body.classList.toggle('no-scanlines', !enabled);
     showSakugaToast(enabled ? 'CRT SCANLINES: ON' : 'CRT SCANLINES: OFF');
+    recordAchievementEvent('SYSTEM_TUNED');
   };
 
   // Player Level & EXP system (resets to Level 0 and 0 XP on every page reload)
-  const [level, setLevel] = useState(0);
-  const [currentXp, setCurrentXp] = useState(0);
+  const [playerProgress, setPlayerProgress] = useState({ level: 0, currentXp: 0 });
+  const level = playerProgress.level;
+  const currentXp = playerProgress.currentXp;
 
   useEffect(() => {
     try {
@@ -231,42 +265,214 @@ export function Persona3Menu() {
   };
 
   const addXp = (amount = 100) => {
-    if (level >= 99) return;
+    if (amount <= 0) return;
     triggerHaptic(20);
 
-    let newXp = currentXp + amount;
-    let newLevel = level;
-    let leveledUp = false;
+    setPlayerProgress((prev) => {
+      if (prev.level >= 99) return prev;
+      let newXp = prev.currentXp + amount;
+      let newLevel = prev.level;
+      let leveledUp = false;
 
-    while (newLevel < 99 && newXp >= getXpForLevel(newLevel)) {
-      newXp -= getXpForLevel(newLevel);
-      newLevel += 1;
-      leveledUp = true;
-    }
+      while (newLevel < 99 && newXp >= getXpForLevel(newLevel)) {
+        newXp -= getXpForLevel(newLevel);
+        newLevel += 1;
+        leveledUp = true;
+      }
 
-    if (newLevel >= 99) {
-      newLevel = 99;
-      newXp = 0;
-    }
+      if (newLevel >= 99) {
+        newLevel = 99;
+        newXp = 0;
+      }
 
-    setLevel(newLevel);
-    setCurrentXp(newXp);
-
-    if (leveledUp) {
-      playOneMore();
-      try {
-        confetti({
-          particleCount: 90,
-          spread: 80,
-          origin: { y: 0.25, x: 0.2 },
-          colors: ['#00D2FF', '#FFE600', '#FF1E44', '#FFFFFF'],
+      if (leveledUp) {
+        queueMicrotask(() => {
+          playOneMore();
+          try {
+            confetti({
+              particleCount: 90,
+              spread: 80,
+              origin: { y: 0.25, x: 0.2 },
+              colors: ['#00D2FF', '#FFE600', '#FF1E44', '#FFFFFF'],
+            });
+          } catch (e) {}
+          setLevelUpToast(`LEVEL UP! LV ${newLevel}`);
+          showSakugaToast(`LEVEL UP! LV ${newLevel}`);
+          setTimeout(() => setLevelUpToast(null), 2500);
         });
-      } catch (e) {}
-      setLevelUpToast(`LEVEL UP! LV ${newLevel}`);
-      showSakugaToast(`LEVEL UP! LV ${newLevel}`);
-      setTimeout(() => setLevelUpToast(null), 2500);
+      }
+
+      return { level: newLevel, currentXp: newXp };
+    });
+  };
+
+  const levelRef = useRef(level);
+  levelRef.current = level;
+
+  const applyAchievementStats = (statsUpdater, overrideLevel) => {
+    const prevState = achStateRef.current;
+    const updatedStats = statsUpdater(prevState.stats);
+    const sessionLevel = overrideLevel !== undefined ? overrideLevel : levelRef.current;
+    const { nextState, newlyUnlocked } = evaluateAchievements(
+      {
+        ...prevState,
+        stats: updatedStats,
+      },
+      { sessionLevel }
+    );
+    achStateRef.current = nextState;
+    setAchState(nextState);
+    saveAchievementState(nextState);
+
+    if (newlyUnlocked.length > 0) {
+      let bonusXp = 0;
+      newlyUnlocked.forEach((ach, idx) => {
+        bonusXp += ach.xp;
+        setTimeout(() => {
+          playOneMore();
+          showSakugaToast(`TROPHY: ${ach.title}`);
+          if (ach.tier === 'HARD' || ach.tier === 'IMPOSSIBLE') {
+            try {
+              confetti({
+                particleCount: 110,
+                spread: 90,
+                origin: { y: 0.3 },
+                colors: ['#FFE600', '#00D2FF', '#FF1E44', '#FFFFFF'],
+              });
+            } catch (e) {}
+          }
+        }, idx * 750);
+      });
+      if (bonusXp > 0) {
+        addXp(bonusXp);
+      }
     }
   };
+
+  const handleResetAchievements = () => {
+    const fresh = createInitialAchievementState();
+    achStateRef.current = fresh;
+    setAchState(fresh);
+    saveAchievementState(fresh);
+  };
+
+  // Re-evaluate level-gated achievements whenever session level changes
+  useEffect(() => {
+    if (level > 0) {
+      applyAchievementStats((s) => s, level);
+    }
+  }, [level]);
+
+  useEffect(() => {
+    return subscribeAchievementEvents(({ type, payload }) => {
+      if (type === 'GRANT_XP') {
+        addXp(Number(payload) || 0);
+        return;
+      }
+
+      const isMidnightHour = new Date().getHours() === 0;
+
+      applyAchievementStats((s) => {
+        switch (type) {
+          case 'TAB_VISITED': {
+            if (!payload || payload === 'SECRET' || s.tabsVisited.includes(payload)) return s;
+            return { ...s, tabsVisited: [...s.tabsVisited, payload] };
+          }
+          case 'AEGIS_QUERY':
+            return { ...s, aegisQueries: (s.aegisQueries || 0) + 1 };
+          case 'SYSTEM_TUNED':
+            return { ...s, systemTuned: (s.systemTuned || 0) + 1 };
+          case 'EQUIP_CHECKED':
+            return { ...s, equipChecked: (s.equipChecked || 0) + 1 };
+          case 'SKILL_CLICKED': {
+            const nextSkills =
+              payload && !s.skillsClicked.includes(payload)
+                ? [...s.skillsClicked, payload]
+                : s.skillsClicked;
+            return {
+              ...s,
+              skillsClicked: nextSkills,
+              darkHourSkill: s.darkHourSkill || isMidnightHour,
+            };
+          }
+          case 'SIM_LAUNCHED': {
+            const nextSims =
+              payload && !s.simsLaunched.includes(payload)
+                ? [...s.simsLaunched, payload]
+                : s.simsLaunched;
+            return {
+              ...s,
+              simsLaunched: nextSims,
+              darkHourSim: s.darkHourSim || isMidnightHour,
+            };
+          }
+          case 'HITL_ESCALATED':
+            return { ...s, hitlEscalated: true };
+          case 'HITL_TOGGLED':
+            return { ...s, hitlToggled: true };
+          case 'RATED_FIVE_STARS':
+            return { ...s, ratedFiveStars: 1 };
+          case 'CONTACT_DISPATCHED':
+            return { ...s, contactDispatched: 1 };
+          case 'TELECOM_MASTERED':
+            return { ...s, telecomMastered: 1 };
+          case 'SENTIMENT_CUSTOM':
+            return { ...s, sentimentCustomAnalyzed: 1 };
+          case 'SHADOW_WIN':
+            return { ...s, shadowWins: (s.shadowWins || 0) + 1 };
+          case 'SHADOW_MATCH_FINISHED':
+            return isMidnightHour ? { ...s, darkHourShadow: true } : s;
+          case 'RUTHLESS_UNDEFEATED':
+            return { ...s, ruthlessStreak: (s.ruthlessStreak || 0) + 1 };
+          case 'RUTHLESS_LOST':
+            return achStateRef.current.unlocked['ruthless-gauntlet']
+              ? s
+              : { ...s, ruthlessStreak: 0 };
+          case 'WILD_CARD':
+            return { ...s, wildCardTriggered: 1 };
+          case 'CELEBRATE':
+            return { ...s, celebrateTotal: (s.celebrateTotal || 0) + 1 };
+          default:
+            return s;
+        }
+      });
+    });
+  }, []);
+
+  // Konami Code (↑ ↑ ↓ ↓ ← → ← → B A) listener for Wild Card Achievement
+  useEffect(() => {
+    const seq = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'b', 'a'];
+    let pos = 0;
+    const onKey = (e) => {
+      const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+      if (key === seq[pos]) {
+        pos += 1;
+        if (pos === seq.length) {
+          pos = 0;
+          recordAchievementEvent('WILD_CARD');
+        }
+      } else {
+        pos = key === seq[0] ? 1 : 0;
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const handleMoonTap = () => {
+    moonTapCountRef.current += 1;
+    if (moonTapTimerRef.current) clearTimeout(moonTapTimerRef.current);
+    if (moonTapCountRef.current >= 12) {
+      moonTapCountRef.current = 0;
+      recordAchievementEvent('WILD_CARD');
+    } else {
+      moonTapTimerRef.current = setTimeout(() => {
+        moonTapCountRef.current = 0;
+      }, 3000);
+    }
+  };
+
+  const unlockedAchievementsCount = ACHIEVEMENTS.filter((a) => Boolean(achState.unlocked[a.id])).length;
 
   const baseMenuItems = [
     { id: 'HOME', label: 'HOME', desc: 'Operative Intro & Mission Brief', color: '#00D2FF' },
@@ -276,6 +482,7 @@ export function Persona3Menu() {
     { id: 'EQUIP', label: 'EQUIP', desc: 'Verified Arcana Certifications', color: '#FFE600' },
     { id: 'CALENDAR', label: 'CALENDAR', desc: 'Education & Academic Standing', color: '#38BDF8' },
     { id: 'COMMU', label: 'COMMU', desc: 'Social Links & Contact Channels', color: '#A855F7' },
+    { id: 'ACHIEVEMENTS', label: 'ACHIEVEMENTS', desc: 'Device Trophy Archive & Feats', color: '#FFE600' },
     { id: 'SYSTEM', label: 'SYSTEM', desc: 'Audio & System Settings', color: '#10B981' },
   ];
 
@@ -293,6 +500,7 @@ export function Persona3Menu() {
 
   const handleSelectTab = (tabId) => {
     triggerHaptic(12);
+    setIsMobileDrawerOpen(false);
     // User interacted with tab: ensure audio plays if not muted
     playBgm().catch(() => {});
     if (tabId === 'SECRET') {
@@ -302,6 +510,7 @@ export function Persona3Menu() {
     }
     playPop();
     setActiveTab(tabId);
+    recordAchievementEvent('TAB_VISITED', tabId);
   };
 
   const goToNextTab = () => {
@@ -412,6 +621,7 @@ export function Persona3Menu() {
 
   const handleCelebrate = () => {
     playChime();
+    recordAchievementEvent('CELEBRATE');
     try {
       confetti({
         particleCount: 80,
@@ -505,8 +715,8 @@ export function Persona3Menu() {
             />
           </div>
 
-          <div style={{ transform: 'skewX(8deg)' }}>
-            <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.6rem' }}>
+          <div style={{ transform: 'skewX(8deg)', flex: 1, minWidth: 0 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', flexWrap: 'wrap' }}>
               <span style={{ fontFamily: 'var(--font-p3-display)', fontSize: '1.35rem', color: '#FFF', lineHeight: 1, fontWeight: 800 }}>
                 AMAN MATHUR
               </span>
@@ -520,6 +730,27 @@ export function Persona3Menu() {
               >
                 LV {level}
               </span>
+              <button
+                type="button"
+                onClick={() => handleSelectTab('ACHIEVEMENTS')}
+                title="View Device Achievements"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.28rem',
+                  background: 'rgba(255, 230, 0, 0.14)',
+                  border: '1px solid var(--p3-gold)',
+                  color: 'var(--p3-gold)',
+                  fontFamily: 'var(--font-p3-mono)',
+                  fontSize: '0.7rem',
+                  fontWeight: 800,
+                  padding: '0.1rem 0.42rem',
+                  cursor: 'pointer',
+                }}
+              >
+                <Trophy size={11} />
+                <span>{unlockedAchievementsCount}/{ACHIEVEMENTS.length}</span>
+              </button>
               {levelUpToast && (
                 <span
                   style={{
@@ -646,14 +877,16 @@ export function Persona3Menu() {
             </div>
 
             {/* Divider */}
-            <div style={{ width: '1px', height: '18px', background: 'rgba(0, 210, 255, 0.35)' }} />
+            <div className="p3-clock-divider" style={{ width: '1px', height: '18px', background: 'rgba(0, 210, 255, 0.35)' }} />
 
-            {/* Lunar Phase */}
+            {/* Lunar Phase (Tap 8x for Wild Card secret feat) */}
             <div
+              onClick={handleMoonTap}
               style={{
                 display: 'flex',
                 alignItems: 'center',
                 gap: '0.4rem',
+                cursor: 'pointer',
               }}
               title={`Astronomical Phase: ${moonPhase.name} (${moonPhase.phaseNum})`}
             >
@@ -673,6 +906,7 @@ export function Persona3Menu() {
                   {moonPhase.phaseNum}
                 </span>
                 <span
+                  className="p3-moon-name"
                   style={{
                     fontSize: '0.62rem',
                     color: '#94A3B8',
@@ -686,7 +920,7 @@ export function Persona3Menu() {
             </div>
 
             {/* Divider */}
-            <div style={{ width: '1px', height: '18px', background: 'rgba(0, 210, 255, 0.35)' }} />
+            <div className="p3-clock-divider" style={{ width: '1px', height: '18px', background: 'rgba(0, 210, 255, 0.35)' }} />
 
             {/* Quick BGM Sound HUD Toggle */}
             <button
@@ -815,6 +1049,19 @@ export function Persona3Menu() {
             >
               SINKING INTO THE HEART // AMAN
             </div>
+
+            {/* Mobile Quick Contact Trigger */}
+            <button
+              type="button"
+              className="p3-mobile-quick-contact"
+              onClick={() => {
+                playPop();
+                setIsContactOpen(true);
+              }}
+              aria-label="Open Direct Contact"
+            >
+              <Mail size={18} />
+            </button>
           </div>
         </div>
 
@@ -933,8 +1180,6 @@ export function Persona3Menu() {
 
         {/* Right Column: Active Persona 3 Submenu Screen (Sliding In) */}
         <div
-          onTouchStart={handleTouchStart}
-          onTouchEnd={handleTouchEnd}
           style={{
             background: 'rgba(4, 9, 28, 0.92)',
             border: '3px solid var(--p3-cyan)',
@@ -996,6 +1241,30 @@ export function Persona3Menu() {
               <CommuPanel
                 data={RESUME_DATA}
                 onOpenContactModal={() => setIsContactOpen(true)}
+                rating={archiveRating}
+                onRate={(val) => {
+                  playChime();
+                  setArchiveRating(val);
+                  if (val === 5) {
+                    showSakugaToast('5★ S.E.E.S. CLEARANCE!');
+                    recordAchievementEvent('RATED_FIVE_STARS');
+                    if (!ratingBonusGiven) {
+                      setRatingBonusGiven(true);
+                      addXp(150);
+                    }
+                  } else if (val > 0) {
+                    showSakugaToast(`ARCHIVED RATING: ${val}/5 ★`);
+                  }
+                }}
+              />
+            )}
+
+            {/* SUBMENU: ACHIEVEMENTS (Device Persistent Trophies) */}
+            {activeTab === 'ACHIEVEMENTS' && (
+              <AchievementsPanel
+                achievementState={achState}
+                sessionLevel={level}
+                onResetAchievements={handleResetAchievements}
               />
             )}
 
@@ -1053,7 +1322,7 @@ export function Persona3Menu() {
           }}
         >
           <span className="p3-keyboard-hints" style={{ fontSize: '0.85rem', color: '#94A3B8', fontFamily: 'var(--font-p3-mono)', marginRight: '0.4rem' }}>
-            <span style={{ color: 'var(--p3-gold)' }}>[W/S/↑/↓]</span> SELECT &middot; <span style={{ color: 'var(--p3-gold)' }}>[1-8]</span> JUMP &middot; <span style={{ color: 'var(--p3-gold)' }}>[M]</span> MUTE
+            <span style={{ color: 'var(--p3-gold)' }}>[W/S/↑/↓]</span> SELECT &middot; <span style={{ color: 'var(--p3-gold)' }}>[1-9]</span> JUMP &middot; <span style={{ color: 'var(--p3-gold)' }}>[M]</span> MUTE
           </span>
           <span>
             <span style={{ color: 'var(--p3-cyan)' }}>Ⓐ</span> CONFIRM
@@ -1068,8 +1337,126 @@ export function Persona3Menu() {
       {activeSimulatorProject && (
         <ProjectModal
           project={activeSimulatorProject}
+          allProjects={RESUME_DATA.projects}
+          onSelectProject={(p) => setActiveSimulatorProject(p)}
           onClose={() => setActiveSimulatorProject(null)}
         />
+      )}
+
+      {/* Mobile Bottom Navigation Dock */}
+      <nav className="p3-mobile-dock" aria-label="Mobile Tactical Navigation">
+        {[
+          { id: 'HOME', label: 'HOME', icon: Home },
+          { id: 'SKILL', label: 'SKILL', icon: Zap, crimson: true },
+          { id: 'PERSONA', label: 'PERSONA', icon: Cpu },
+          { id: 'STATS', label: 'STATS', icon: Activity },
+        ].map((nav) => {
+          const IconComp = nav.icon;
+          const isAct = activeTab === nav.id;
+          return (
+            <button
+              key={nav.id}
+              type="button"
+              onClick={() => handleSelectTab(nav.id)}
+              className={`p3-mobile-dock-btn ${nav.crimson ? 'crimson' : ''} ${isAct ? 'active' : ''}`}
+              aria-current={isAct ? 'page' : undefined}
+            >
+              <IconComp size={18} />
+              <span>{nav.label}</span>
+            </button>
+          );
+        })}
+        <button
+          type="button"
+          onClick={() => {
+            playPop();
+            setIsMobileDrawerOpen((prev) => !prev);
+          }}
+          className={`p3-mobile-dock-btn ${isMobileDrawerOpen || ['EQUIP', 'CALENDAR', 'COMMU', 'ACHIEVEMENTS', 'SYSTEM'].includes(activeTab) ? 'active' : ''}`}
+          aria-expanded={isMobileDrawerOpen}
+          aria-label="Open All Tactical Sectors"
+        >
+          <LayoutGrid size={18} />
+          <span>SECTORS</span>
+        </button>
+      </nav>
+
+      {/* Mobile "All Sectors" Bottom Drawer */}
+      {isMobileDrawerOpen && (
+        <div
+          className="p3-mobile-drawer-backdrop"
+          onClick={() => setIsMobileDrawerOpen(false)}
+        >
+          <div
+            className="p3-mobile-drawer"
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-label="All S.E.E.S. Tactical Sectors"
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div>
+                <div style={{ fontFamily: 'var(--font-p3-mono)', fontSize: '0.72rem', color: 'var(--p3-cyan)' }}>
+                  S.E.E.S. COMMAND MATRIX
+                </div>
+                <div style={{ fontFamily: 'var(--font-p3-display)', fontSize: '1.5rem', color: '#FFF', lineHeight: 1 }}>
+                  SELECT TACTICAL SECTOR
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  playPop();
+                  setIsMobileDrawerOpen(false);
+                }}
+                aria-label="Close sector drawer"
+                style={{
+                  width: '44px',
+                  height: '44px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  background: 'var(--p3-bg-surface)',
+                  border: '1.5px solid var(--p3-cyan)',
+                  color: '#FFF',
+                }}
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <div className="p3-mobile-drawer-grid">
+              {menuItems.map((item) => {
+                const isAct = activeTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => handleSelectTab(item.id)}
+                    className={`p3-mobile-drawer-item ${isAct ? 'active' : ''}`}
+                  >
+                    <span>{item.label}</span>
+                    <span style={{ fontFamily: 'var(--font-p3-mono)', fontSize: '0.68rem', opacity: 0.85 }}>
+                      {isAct ? 'ACTIVE' : 'GO →'}
+                    </span>
+                  </button>
+                );
+              })}
+              <button
+                type="button"
+                onClick={() => {
+                  setIsMobileDrawerOpen(false);
+                  playPop();
+                  setIsContactOpen(true);
+                }}
+                className="p3-mobile-drawer-item"
+                style={{ borderColor: 'var(--p3-gold)', color: 'var(--p3-gold)' }}
+              >
+                <span>DIRECT COMMS</span>
+                <Mail size={16} />
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {isGameOpen && (
@@ -1090,9 +1477,30 @@ export function Persona3Menu() {
 }
 
 // -------------------------------------------------------------
-// SUBPANEL 0: HOME (General Introduction, Welcome & Mission Brief)
+// SUBPANEL 0: HOME (General Introduction, Welcome & Aegis Intel)
 // -------------------------------------------------------------
 function HomePanel({ data, onSelectTab, onOpenContactModal }) {
+  const [aegisQuery, setAegisQuery] = useState('');
+  const [aegisReply, setAegisReply] = useState(null);
+
+  const handleAskAegis = (rawQuery) => {
+    const q = (typeof rawQuery === 'string' ? rawQuery : aegisQuery).trim();
+    if (!q) return;
+    playChime();
+    const lower = q.toLowerCase();
+    const match = (data.botQnA || []).find((entry) =>
+      entry.keywords.some((kw) => lower.includes(kw))
+    );
+    setAegisReply(
+      match
+        ? match.response
+        : `AEGIS INTEL: Query "${q}" logged. Explore SKILL for 28 technical masteries, PERSONA for live AI simulators, or STATS for Prodapt SDE telemetry.`
+    );
+    setAegisQuery('');
+    showSakugaToast('AEGIS INTEL READY');
+    recordAchievementEvent('AEGIS_QUERY');
+  };
+
   return (
     <div>
       {/* Banner Header */}
@@ -1125,14 +1533,14 @@ function HomePanel({ data, onSelectTab, onOpenContactModal }) {
           borderTop: '1px solid var(--p3-border)',
           borderRight: '1px solid var(--p3-border)',
           borderBottom: '1px solid var(--p3-border)',
-          padding: '1.4rem 1.6rem',
-          marginBottom: '1.4rem',
+          padding: '1.35rem 1.55rem',
+          marginBottom: '1.35rem',
         }}
       >
-        <p style={{ fontSize: '1.05rem', color: '#F1F5F9', lineHeight: 1.6, marginBottom: '0.8rem' }}>
+        <p style={{ fontSize: '1.03rem', color: '#F1F5F9', lineHeight: 1.6, marginBottom: '0.8rem' }}>
           <strong style={{ color: 'var(--p3-cyan)' }}>Thank you for visiting my tactical portfolio archive!</strong> I am thrilled to welcome you to my digital command center. As a <strong style={{ color: '#FFF' }}>Software Development Engineer at Prodapt</strong> and Computer Science graduate from <strong style={{ color: '#FFF' }}>SRM Institute of Science &amp; Technology</strong> (9.7 / 10 CGPA), I architect production-grade AI systems, LangGraph-orchestrated multi-agent autonomous workflows, and high-throughput real-time distributed data pipelines.
         </p>
-        <p style={{ fontSize: '0.96rem', color: '#94A3B8', lineHeight: 1.55, margin: 0 }}>
+        <p style={{ fontSize: '0.95rem', color: '#94A3B8', lineHeight: 1.55, margin: 0 }}>
           Feel free to navigate through my technical arsenal in <strong>SKILL</strong>, test live simulation benches in <strong>PERSONA</strong>, inspect career history at Prodapt in <strong>STATS</strong>, and review verified credentials in <strong>EQUIP</strong>.
         </p>
       </div>
@@ -1143,11 +1551,11 @@ function HomePanel({ data, onSelectTab, onOpenContactModal }) {
           background: 'rgba(255, 230, 0, 0.07)',
           border: '1.5px dashed rgba(255, 230, 0, 0.65)',
           boxShadow: '0 0 25px rgba(255, 230, 0, 0.12)',
-          padding: '1.1rem 1.4rem',
-          marginBottom: '1.5rem',
+          padding: '1rem 1.35rem',
+          marginBottom: '1.4rem',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', marginBottom: '0.4rem' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', marginBottom: '0.35rem', flexWrap: 'wrap' }}>
           <span
             style={{
               background: 'var(--p3-gold)',
@@ -1165,17 +1573,17 @@ function HomePanel({ data, onSelectTab, onOpenContactModal }) {
             // DARK HOUR FREQUENCY
           </span>
         </div>
-        <p style={{ fontSize: '0.94rem', color: '#FEF08A', lineHeight: 1.55, margin: 0, fontFamily: 'var(--font-p3-mono)' }}>
+        <p style={{ fontSize: '0.92rem', color: '#FEF08A', lineHeight: 1.55, margin: 0, fontFamily: 'var(--font-p3-mono)' }}>
           👁️ <em>Rumors circulate across the Midnight Hour... An uncatalogued secret minigame protocol lies encrypted somewhere deep in the system.</em>
         </p>
       </div>
 
       {/* Core Telemetry At A Glance */}
-      <div style={{ marginBottom: '1.5rem' }}>
-        <div style={{ fontSize: '1.05rem', fontFamily: 'var(--font-p3-display)', color: 'var(--p3-cyan)', marginBottom: '0.75rem', letterSpacing: '0.05em' }}>
+      <div style={{ marginBottom: '1.45rem' }}>
+        <div style={{ fontSize: '1.05rem', fontFamily: 'var(--font-p3-display)', color: 'var(--p3-cyan)', marginBottom: '0.7rem', letterSpacing: '0.05em' }}>
           OPERATIVE TELEMETRY // QUICK GLANCE
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '0.8rem' }}>
+        <div className="p3-grid-telemetry">
           {data.stats.map((stat, i) => (
             <div
               key={i}
@@ -1202,12 +1610,86 @@ function HomePanel({ data, onSelectTab, onOpenContactModal }) {
         </div>
       </div>
 
+      {/* Compact Aegis Tactical Intel Quick-Ask */}
+      <div
+        style={{
+          background: 'rgba(5, 12, 34, 0.85)',
+          border: '1px solid var(--p3-border)',
+          borderLeft: '3px solid var(--p3-cyan)',
+          padding: '0.95rem 1.15rem',
+          marginBottom: '1.45rem',
+        }}
+      >
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.55rem' }}>
+          <span style={{ fontFamily: 'var(--font-p3-mono)', fontSize: '0.76rem', color: 'var(--p3-cyan)', fontWeight: 700 }}>
+            AEGIS INTEL // ASK ABOUT AMAN
+          </span>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
+            {[
+              { label: 'Prodapt', q: 'prodapt' },
+              { label: 'LangGraph', q: 'langgraph' },
+              { label: 'PySpark', q: 'telecom' },
+              { label: 'Claude Certs', q: 'claude' },
+            ].map((chip) => (
+              <button
+                key={chip.q}
+                type="button"
+                onClick={() => handleAskAegis(chip.q)}
+                style={{
+                  background: 'rgba(0, 210, 255, 0.1)',
+                  border: '1px solid rgba(0, 210, 255, 0.45)',
+                  color: 'var(--p3-cyan)',
+                  fontFamily: 'var(--font-p3-mono)',
+                  fontSize: '0.72rem',
+                  padding: '0.2rem 0.55rem',
+                  cursor: 'pointer',
+                }}
+              >
+                {chip.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div style={{ display: 'flex', gap: '0.7rem', alignItems: 'center', flexWrap: 'wrap' }}>
+          <div style={{ flex: '1 1 220px', minWidth: 0 }}>
+            <SakugaInput
+              value={aegisQuery}
+              onChange={setAegisQuery}
+              onEnter={handleAskAegis}
+              label="Ask Aegis Tactical Intel"
+              placeholder="Ask Aegis (e.g. LangGraph, Prodapt, SRM)..."
+            />
+          </div>
+          <SakugaButton size="sm" showDoneOnClick onClick={() => handleAskAegis()}>
+            <span>ASK AEGIS</span>
+          </SakugaButton>
+        </div>
+
+        {aegisReply && (
+          <div
+            style={{
+              marginTop: '0.7rem',
+              background: '#030714',
+              border: '1px solid var(--p3-border)',
+              padding: '0.65rem 0.85rem',
+              fontFamily: 'var(--font-p3-mono)',
+              fontSize: '0.82rem',
+              color: '#E0F7FF',
+              lineHeight: 1.5,
+            }}
+          >
+            {aegisReply}
+          </div>
+        )}
+      </div>
+
       {/* Tactical Quick Action Shortcuts */}
       <div>
         <div style={{ fontSize: '1rem', fontFamily: 'var(--font-p3-display)', color: '#94A3B8', marginBottom: '0.75rem', letterSpacing: '0.05em' }}>
           SELECT DEPLOYMENT VECTOR
         </div>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.9rem', alignItems: 'center' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.85rem', alignItems: 'center' }}>
           <SakugaButton
             onClick={() => {
               playPop();
@@ -1254,24 +1736,40 @@ function HomePanel({ data, onSelectTab, onOpenContactModal }) {
 // -------------------------------------------------------------
 function SkillPanel({ categories, selectedCategory, onSelectCategory, onAddXp }) {
   const [xpTag, setXpTag] = useState(null);
+  const [searchQuery, setSearchQuery] = useState('');
 
   const filterOptions = ['ALL', ...categories.map((c) => c.category)];
 
-  const displayedGroups =
+  const baseGroups =
     selectedCategory === 'ALL'
       ? categories
       : categories.filter((c) => c.category === selectedCategory);
+
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const displayedGroups = baseGroups
+    .map((group) => ({
+      ...group,
+      skills: normalizedQuery
+        ? group.skills.filter(
+            (s) =>
+              s.name.toLowerCase().includes(normalizedQuery) ||
+              s.highlight.toLowerCase().includes(normalizedQuery)
+          )
+        : group.skills,
+    }))
+    .filter((group) => group.skills.length > 0);
 
   const handleSkillClick = (name) => {
     playChime();
     setXpTag(name);
     if (onAddXp) onAddXp(100);
+    recordAchievementEvent('SKILL_CLICKED', name);
     setTimeout(() => setXpTag(null), 1000);
   };
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.2rem' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.6rem', marginBottom: '1.15rem' }}>
         <div>
           <div className="p3-banner-title" style={{ fontSize: '1.2rem', padding: '0.15rem 0.8rem', background: '#FF1E44' }}>
             <span>USE A SKILL // ARSENAL</span>
@@ -1285,8 +1783,8 @@ function SkillPanel({ categories, selectedCategory, onSelectCategory, onAddXp })
         </div>
       </div>
 
-      {/* Category Tabs */}
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', marginBottom: '1.5rem' }}>
+      {/* Slanted Persona 3 Category Tabs + Compact Search */}
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem', marginBottom: '1rem' }}>
         {filterOptions.map((opt) => (
           <button
             key={opt}
@@ -1295,7 +1793,8 @@ function SkillPanel({ categories, selectedCategory, onSelectCategory, onAddXp })
               onSelectCategory(opt);
             }}
             style={{
-              padding: '0.25rem 0.8rem',
+              padding: '0.3rem 0.85rem',
+              minHeight: '36px',
               background: selectedCategory === opt ? 'var(--p3-cyan)' : 'rgba(5, 12, 34, 0.7)',
               color: selectedCategory === opt ? '#000000' : '#CBD5E1',
               border: selectedCategory === opt ? '1.5px solid #FFFFFF' : '1px solid var(--p3-border)',
@@ -1311,96 +1810,121 @@ function SkillPanel({ categories, selectedCategory, onSelectCategory, onAddXp })
         ))}
       </div>
 
+      <div style={{ marginBottom: '1.35rem', maxWidth: '380px' }}>
+        <SakugaInput
+          value={searchQuery}
+          onChange={setSearchQuery}
+          label="Search technical skills"
+          placeholder="Filter skills (e.g. LangGraph, PySpark)..."
+        />
+      </div>
+
       {/* Skills Grid */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '1.8rem' }}>
-        {displayedGroups.map((group) => (
-          <div key={group.category}>
-            <div
-              style={{
-                fontSize: '1.1rem',
-                fontFamily: 'var(--font-p3-display)',
-                color: 'var(--p3-cyan)',
-                letterSpacing: '0.06em',
-                marginBottom: '0.6rem',
-                borderBottom: '1px solid var(--p3-border)',
-                paddingBottom: '0.2rem',
-              }}
-            >
-              {group.category}
-            </div>
+      {displayedGroups.length === 0 ? (
+        <div style={{ padding: '1.5rem', border: '1px dashed var(--p3-border)', textAlign: 'center', fontFamily: 'var(--font-p3-mono)', color: '#94A3B8' }}>
+          No matching capabilities for &ldquo;{searchQuery}&rdquo;.
+        </div>
+      ) : (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '1.8rem' }}>
+          {displayedGroups.map((group) => (
+            <div key={group.category}>
+              <div
+                style={{
+                  fontSize: '1.1rem',
+                  fontFamily: 'var(--font-p3-display)',
+                  color: 'var(--p3-cyan)',
+                  letterSpacing: '0.06em',
+                  marginBottom: '0.6rem',
+                  borderBottom: '1px solid var(--p3-border)',
+                  paddingBottom: '0.2rem',
+                }}
+              >
+                {group.category}
+              </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: '0.8rem' }}>
-              {group.skills.map((skill) => {
-                const isHovered = xpTag === skill.name;
+              <div className="p3-grid-skills">
+                {group.skills.map((skill) => {
+                  const isHovered = xpTag === skill.name;
 
-                return (
-                  <div
-                    key={skill.name}
-                    onClick={() => handleSkillClick(skill.name)}
-                    style={{
-                      background: isHovered ? 'rgba(0, 210, 255, 0.25)' : 'rgba(5, 14, 42, 0.75)',
-                      border: isHovered ? '2px solid var(--p3-gold)' : '1px solid var(--p3-border)',
-                      padding: '0.8rem 1rem',
-                      cursor: 'pointer',
-                      transform: isHovered ? 'skewX(-6deg) scale(1.03)' : 'skewX(-6deg)',
-                      transition: 'all 0.15s ease',
-                      position: 'relative',
-                    }}
-                  >
-                    {/* Floating +100 EXP badge on click */}
-                    {isHovered && (
-                      <div
-                        style={{
-                          position: 'absolute',
-                          top: '-14px',
-                          right: '10px',
-                          background: 'var(--p3-gold)',
-                          color: '#000',
-                          padding: '0.15rem 0.6rem',
-                          fontFamily: 'var(--font-p3-display)',
-                          fontSize: '1.15rem',
-                          fontWeight: 900,
-                          boxShadow: '2px 2px 0 #000, 0 0 15px rgba(255, 230, 0, 0.7)',
-                          zIndex: 20,
-                          transform: 'skewX(-10deg)',
-                          pointerEvents: 'none',
-                        }}
-                      >
-                        <span style={{ display: 'inline-block', transform: 'skewX(10deg)' }}>
-                          +100 EXP! ⚡
-                        </span>
-                      </div>
-                    )}
-
-                    <div style={{ transform: 'skewX(6deg)' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.2rem' }}>
-                        <span style={{ fontFamily: 'var(--font-p3-display)', fontSize: '1.3rem', color: '#FFF' }}>
-                          {skill.name}
-                        </span>
-                        <span style={{ fontFamily: 'var(--font-p3-mono)', fontSize: '0.75rem', color: 'var(--p3-gold)' }}>
-                          {skill.stars} ★
-                        </span>
-                      </div>
-                      <div style={{ fontSize: '0.75rem', color: '#94A3B8', fontFamily: 'var(--font-p3-mono)', marginBottom: '0.5rem' }}>
-                        {skill.highlight}
-                      </div>
-                      <div style={{ width: '100%', height: '6px', background: '#000', border: '1px solid #1E293B' }}>
+                  return (
+                    <div
+                      key={skill.name}
+                      className="p3-skill-card"
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => handleSkillClick(skill.name)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          handleSkillClick(skill.name);
+                        }
+                      }}
+                      style={{
+                        background: isHovered ? 'rgba(0, 210, 255, 0.25)' : 'rgba(5, 14, 42, 0.75)',
+                        border: isHovered ? '2px solid var(--p3-gold)' : '1px solid var(--p3-border)',
+                        padding: '0.8rem 1rem',
+                        cursor: 'pointer',
+                        transform: isHovered ? 'skewX(-6deg) scale(1.03)' : 'skewX(-6deg)',
+                        transition: 'all 0.15s ease',
+                        position: 'relative',
+                        touchAction: 'manipulation',
+                      }}
+                    >
+                      {/* Floating +100 EXP badge on click */}
+                      {isHovered && (
                         <div
                           style={{
-                            width: `${skill.level}%`,
-                            height: '100%',
-                            background: 'linear-gradient(90deg, #0055FF, #00D2FF)',
+                            position: 'absolute',
+                            top: '-14px',
+                            right: '10px',
+                            background: 'var(--p3-gold)',
+                            color: '#000',
+                            padding: '0.15rem 0.6rem',
+                            fontFamily: 'var(--font-p3-display)',
+                            fontSize: '1.15rem',
+                            fontWeight: 900,
+                            boxShadow: '2px 2px 0 #000, 0 0 15px rgba(255, 230, 0, 0.7)',
+                            zIndex: 20,
+                            transform: 'skewX(-10deg)',
+                            pointerEvents: 'none',
                           }}
-                        />
+                        >
+                          <span style={{ display: 'inline-block', transform: 'skewX(10deg)' }}>
+                            +100 EXP! ⚡
+                          </span>
+                        </div>
+                      )}
+
+                      <div style={{ transform: 'skewX(6deg)' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.2rem' }}>
+                          <span style={{ fontFamily: 'var(--font-p3-display)', fontSize: '1.3rem', color: '#FFF' }}>
+                            {skill.name}
+                          </span>
+                          <span style={{ fontFamily: 'var(--font-p3-mono)', fontSize: '0.75rem', color: 'var(--p3-gold)' }}>
+                            {skill.stars} ★
+                          </span>
+                        </div>
+                        <div style={{ fontSize: '0.75rem', color: '#94A3B8', fontFamily: 'var(--font-p3-mono)', marginBottom: '0.5rem' }}>
+                          {skill.highlight}
+                        </div>
+                        <div style={{ width: '100%', height: '6px', background: '#000', border: '1px solid #1E293B' }}>
+                          <div
+                            style={{
+                              width: `${skill.level}%`,
+                              height: '100%',
+                              background: 'linear-gradient(90deg, #0055FF, #00D2FF)',
+                            }}
+                          />
+                        </div>
                       </div>
                     </div>
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
             </div>
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -1888,22 +2412,45 @@ function StatsPanel({ experiences }) {
 // SUBPANEL 4: EQUIP (Certifications)
 // -------------------------------------------------------------
 function EquipPanel({ certifications }) {
+  const [featuredOnly, setFeaturedOnly] = useState(false);
+
+  const visibleCerts = featuredOnly
+    ? certifications.filter((c) => c.featured)
+    : certifications;
+
   return (
     <div>
-      <div style={{ marginBottom: '1.5rem' }}>
-        <div className="p3-banner-title" style={{ fontSize: '1.2rem', padding: '0.15rem 0.8rem', background: '#FFE600' }}>
-          <span>EQUIP ARCANA // CERTIFICATIONS</span>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: '0.8rem', marginBottom: '1.3rem' }}>
+        <div>
+          <div className="p3-banner-title" style={{ fontSize: '1.2rem', padding: '0.15rem 0.8rem', background: '#FFE600' }}>
+            <span>EQUIP ARCANA // CERTIFICATIONS</span>
+          </div>
+          <h2 style={{ fontSize: '2.4rem', color: '#FFF', lineHeight: 1, marginTop: '0.3rem' }}>
+            VERIFIED INDUSTRY CREDENTIALS
+          </h2>
         </div>
-        <h2 style={{ fontSize: '2.4rem', color: '#FFF', lineHeight: 1, marginTop: '0.3rem' }}>
-          VERIFIED INDUSTRY CREDENTIALS
-        </h2>
+
+        <SakugaCheckbox
+          checked={featuredOnly}
+          onChange={(val) => {
+            playPop();
+            setFeaturedOnly(val);
+            recordAchievementEvent('EQUIP_CHECKED');
+            showSakugaToast(val ? 'FILTER: FEATURED ARCANA' : 'SHOWING ALL CERTS');
+          }}
+        >
+          Featured Arcana Only
+        </SakugaCheckbox>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: '1rem' }}>
-        {certifications.map((cert) => (
+      <div className="p3-grid-certs">
+        {visibleCerts.map((cert) => (
           <div
             key={cert.title}
-            onClick={() => playChime()}
+            onClick={() => {
+              playChime();
+              recordAchievementEvent('EQUIP_CHECKED');
+            }}
             style={{
               background: 'rgba(5, 14, 42, 0.8)',
               border: cert.featured ? '2px solid var(--p3-cyan)' : '1px solid var(--p3-border)',
@@ -1996,7 +2543,7 @@ function CalendarPanel({ education }) {
 // -------------------------------------------------------------
 // SUBPANEL 6: COMMU (Social Links & Contact Channels)
 // -------------------------------------------------------------
-function CommuPanel({ data, onOpenContactModal }) {
+function CommuPanel({ data, onOpenContactModal, rating = 0, onRate }) {
   const [copied, setCopied] = useState(false);
 
   const copyEmail = () => {
@@ -2018,12 +2565,12 @@ function CommuPanel({ data, onOpenContactModal }) {
         </h2>
       </div>
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', maxWidth: '520px' }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', maxWidth: '540px' }}>
         {/* Email */}
-        <div style={{ background: 'rgba(5, 14, 42, 0.8)', border: '1.5px solid var(--p3-border)', padding: '1rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <div>
+        <div style={{ background: 'rgba(5, 14, 42, 0.8)', border: '1.5px solid var(--p3-border)', padding: '1rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
+          <div style={{ minWidth: 0 }}>
             <div style={{ fontSize: '0.78rem', color: '#94A3B8', fontFamily: 'var(--font-p3-mono)' }}>DIRECT TRANSMISSION</div>
-            <div style={{ fontFamily: 'var(--font-p3-tech)', fontSize: '1.2rem', color: '#FFF', fontWeight: 700 }}>
+            <div style={{ fontFamily: 'var(--font-p3-tech)', fontSize: '1.15rem', color: '#FFF', fontWeight: 700, overflowWrap: 'anywhere' }}>
               {data.email}
             </div>
           </div>
@@ -2033,10 +2580,10 @@ function CommuPanel({ data, onOpenContactModal }) {
         </div>
 
         {/* Phone */}
-        <div style={{ background: 'rgba(5, 14, 42, 0.8)', border: '1.5px solid var(--p3-border)', padding: '1rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <div style={{ background: 'rgba(5, 14, 42, 0.8)', border: '1.5px solid var(--p3-border)', padding: '1rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
           <div>
             <div style={{ fontSize: '0.78rem', color: '#94A3B8', fontFamily: 'var(--font-p3-mono)' }}>VOICE / WHATSAPP</div>
-            <div style={{ fontFamily: 'var(--font-p3-tech)', fontSize: '1.2rem', color: '#FFF', fontWeight: 700 }}>
+            <div style={{ fontFamily: 'var(--font-p3-tech)', fontSize: '1.15rem', color: '#FFF', fontWeight: 700 }}>
               {data.phone}
             </div>
           </div>
@@ -2045,8 +2592,53 @@ function CommuPanel({ data, onOpenContactModal }) {
           </a>
         </div>
 
+        {/* Direct Dispatch Composer CTA */}
+        <div style={{ background: 'rgba(0, 210, 255, 0.08)', border: '1.5px solid var(--p3-cyan)', padding: '1rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
+          <div>
+            <div style={{ fontSize: '0.76rem', color: 'var(--p3-cyan)', fontFamily: 'var(--font-p3-mono)', fontWeight: 700 }}>
+              S.E.E.S. MISSION DISPATCH
+            </div>
+            <div style={{ fontSize: '0.9rem', color: '#E2E8F0' }}>
+              Compose a tailored mission brief &amp; open direct transmission
+            </div>
+          </div>
+          <SakugaButton
+            size="sm"
+            onClick={() => {
+              playPop();
+              onOpenContactModal();
+            }}
+          >
+            <Mail size={15} />
+            <span>COMPOSE</span>
+          </SakugaButton>
+        </div>
+
+        {/* Interactive Sakuga 5-Star Archive Rating */}
+        <div style={{ background: 'rgba(5, 14, 42, 0.85)', border: '1.5px solid var(--p3-border)', padding: '1rem' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
+            <div>
+              <div style={{ fontSize: '0.78rem', color: 'var(--p3-gold)', fontFamily: 'var(--font-p3-mono)', fontWeight: 700 }}>
+                ARCHIVE ENDORSEMENT // SOCIAL LINK RANK
+              </div>
+              <div style={{ fontSize: '0.86rem', color: '#94A3B8' }}>
+                {rating === 5
+                  ? 'MAX RANK 5/5 ★ — S.E.E.S. Bond Forged!'
+                  : rating > 0
+                  ? `Current Rating: ${rating}/5 ★`
+                  : 'Rate this portfolio experience (5★ grants +150 EXP)'}
+              </div>
+            </div>
+            <SakugaRating
+              label="Rate this portfolio"
+              value={rating}
+              onChange={onRate}
+            />
+          </div>
+        </div>
+
         {/* Social Links Grid */}
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.8rem' }}>
+        <div className="p3-grid-2col">
           <a
             href={data.linkedin}
             target="_blank"
