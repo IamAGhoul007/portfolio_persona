@@ -46,6 +46,37 @@ export function setSoundEnabled(val) {
 // =========================================================================
 let bgmAudio = null;
 let bgmMuted = false;
+let bgmVolume = 35; // 0-100 percentage
+
+if (typeof window !== 'undefined') {
+  try {
+    const savedSound = localStorage.getItem('sound_enabled');
+    if (savedSound !== null) soundEnabled = savedSound === 'true';
+    const savedVol = localStorage.getItem('p3_bgm_volume');
+    if (savedVol !== null) {
+      const parsed = Number(savedVol);
+      if (!Number.isNaN(parsed)) bgmVolume = Math.max(0, Math.min(100, parsed));
+    }
+  } catch (e) {}
+}
+
+export function getBgmVolume() {
+  return bgmVolume;
+}
+
+export function setBgmVolume(pct) {
+  const clamped = Math.max(0, Math.min(100, Number(pct) || 0));
+  bgmVolume = clamped;
+  if (typeof window !== 'undefined') {
+    try {
+      localStorage.setItem('p3_bgm_volume', String(clamped));
+    } catch (e) {}
+  }
+  if (bgmAudio) {
+    bgmAudio.volume = clamped / 100;
+  }
+  return clamped;
+}
 
 export function initBgm() {
   if (typeof window === 'undefined') return null;
@@ -66,7 +97,7 @@ export function initBgm() {
     bgmAudio = new Audio();
     bgmAudio.src = primarySrc;
     bgmAudio.loop = true;
-    bgmAudio.volume = 0.35; // comfortable, relaxing lo-fi background volume
+    bgmAudio.volume = bgmVolume / 100; // comfortable, relaxing lo-fi background volume
     bgmAudio.preload = 'auto';
     bgmAudio.setAttribute('playsinline', 'true');
     bgmAudio.setAttribute('webkit-playsinline', 'true');

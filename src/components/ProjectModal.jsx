@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { X, Play, RefreshCw, Send, Sparkles, CheckCircle2, AlertTriangle, Activity, ArrowRight, ShieldCheck, Database, Bot, Cpu } from 'lucide-react';
 import { playPop, playBoop, playChime } from '../utils/audio';
+import { SakugaButton, SakugaSlider, SakugaToggle, showSakugaToast } from './SakugaControls';
 
 export function ProjectModal({ project, onClose }) {
   if (!project) return null;
@@ -100,6 +101,7 @@ function EcommerceSimulator() {
   ]);
   const [inputVal, setInputVal] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
+  const [hitlArmed, setHitlArmed] = useState(true);
 
   const simulateQuery = (queryText) => {
     playBoop();
@@ -113,9 +115,15 @@ function EcommerceSimulator() {
 
       const lower = queryText.toLowerCase();
       if (lower.includes('refund') || lower.includes('human') || lower.includes('supervisor')) {
-        nodeName = 'HITL_Middleware_Escalation';
-        botResponse = '⚠️ HIGH-SEVERITY TRANSACTION DETECTED. LangGraph state checkpoint paused. Diverting to Human Supervisor desk via secure middleware. Zero data leaks permitted.';
-        playChime();
+        if (hitlArmed) {
+          nodeName = 'HITL_Middleware_Escalation';
+          botResponse = '⚠️ HIGH-SEVERITY TRANSACTION DETECTED. LangGraph state checkpoint paused. Diverting to Human Supervisor desk via secure middleware. Zero data leaks permitted.';
+          playChime();
+          showSakugaToast('HITL ESCALATION ARMED!');
+        } else {
+          nodeName = 'AutonomousRefundPolicyNode';
+          botResponse = '🤖 HITL guardrails bypassed (Sandbox Mode): Auto-evaluated refund eligibility against SQL policy rules without human pause.';
+        }
       } else if (lower.includes('order') || lower.includes('ord-') || lower.includes('status')) {
         nodeName = 'SQLQueryCheckpointerNode';
         botResponse = '📦 Order #ORD-9821 status: In Transit with FedEx Hub. Estimated delivery: Tomorrow 14:00. Automated Gmail notification transmitted via API.';
@@ -146,27 +154,44 @@ function EcommerceSimulator() {
       <div
         style={{
           background: 'rgba(5, 12, 34, 0.95)',
-          padding: '0.75rem 1rem',
+          padding: '0.65rem 1rem',
           border: '2px solid var(--p3-border)',
           marginBottom: '1rem',
           display: 'flex',
           flexWrap: 'wrap',
-          gap: '1.2rem',
+          gap: '1rem',
           fontSize: '0.82rem',
           fontFamily: 'var(--font-p3-mono)',
           alignItems: 'center',
-          transform: 'skewX(-6deg)',
+          justifyContent: 'space-between',
+          overflow: 'visible',
         }}
       >
-        <span style={{ transform: 'skewX(6deg)', color: 'var(--p3-cyan)', fontWeight: 700 }}>
-          ⚡ STATE: ACTIVE
-        </span>
-        <span style={{ transform: 'skewX(6deg)', color: '#38BDF8' }}>
-          CHECKPOINT: SQLite
-        </span>
-        <span style={{ transform: 'skewX(6deg)', color: 'var(--p3-crimson)' }}>
-          HITL: ARMED
-        </span>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '1rem', alignItems: 'center' }}>
+          <span style={{ color: 'var(--p3-cyan)', fontWeight: 700 }}>
+            ⚡ STATE: ACTIVE
+          </span>
+          <span style={{ color: '#38BDF8' }}>
+            CHECKPOINT: SQLite
+          </span>
+          <span style={{ color: hitlArmed ? 'var(--p3-crimson)' : '#94A3B8', fontWeight: 700 }}>
+            HITL: {hitlArmed ? 'ARMED' : 'BYPASSED'}
+          </span>
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+          <span style={{ fontSize: '0.72rem', color: '#94A3B8' }}>HITL GUARD:</span>
+          <SakugaToggle
+            checked={hitlArmed}
+            label="HITL Guard"
+            onChange={(next) => {
+              playPop();
+              setHitlArmed(next);
+              showSakugaToast(next ? 'HITL GUARD ARMED' : 'HITL GUARD BYPASSED');
+            }}
+            style={{ margin: '10px 4px 2px' }}
+          />
+        </div>
       </div>
 
       {/* Chat Messages Log */}
@@ -261,9 +286,10 @@ function EcommerceSimulator() {
             transform: 'skewX(-6deg)',
           }}
         />
-        <button type="submit" className="p3-btn p3-btn-sm">
+        <SakugaButton type="submit" size="sm" showDoneOnClick ariaLabel="Send message">
           <Send size={16} />
-        </button>
+          <span>SEND</span>
+        </SakugaButton>
       </form>
     </div>
   );
@@ -273,14 +299,16 @@ function EcommerceSimulator() {
 // 2. TELECOM NETWORK INTELLIGENCE SIMULATOR
 // -------------------------------------------------------------
 function TelecomSimulator() {
-  const [towers, setTowers] = useState([
-    { id: 'ALPHA-01', region: 'Hyderabad North Sector', latency: '18ms', packetLoss: '0.02%', temp: '42°C', status: 'STABLE' },
-    { id: 'BETA-02', region: 'Secunderabad Core Hub', latency: '24ms', packetLoss: '0.05%', temp: '45°C', status: 'STABLE' },
-    { id: 'GAMMA-03', region: 'Cyberabad Zone 4', latency: '142ms', packetLoss: '4.8%', temp: '68°C', status: 'CRITICAL RISK' },
-    { id: 'DELTA-04', region: 'Gachibowli Ring Cluster', latency: '21ms', packetLoss: '0.01%', temp: '39°C', status: 'STABLE' }
+  const [towers] = useState([
+    { id: 'ALPHA-01', region: 'Hyderabad North Sector', latency: '18ms', packetLoss: '0.02%', temp: '42°C', failureProb: 12 },
+    { id: 'BETA-02', region: 'Secunderabad Core Hub', latency: '54ms', packetLoss: '1.4%', temp: '55°C', failureProb: 62 },
+    { id: 'GAMMA-03', region: 'Cyberabad Zone 4', latency: '142ms', packetLoss: '4.8%', temp: '68°C', failureProb: 92 },
+    { id: 'DELTA-04', region: 'Gachibowli Ring Cluster', latency: '21ms', packetLoss: '0.01%', temp: '39°C', failureProb: 8 }
   ]);
+  const [riskThreshold, setRiskThreshold] = useState(70);
   const [predictionRun, setPredictionRun] = useState(false);
   const [loading, setLoading] = useState(false);
+  const rfBtnRef = useRef(null);
 
   const runRandomForestModel = () => {
     playBoop();
@@ -289,12 +317,16 @@ function TelecomSimulator() {
       setPredictionRun(true);
       setLoading(false);
       playChime();
-    }, 700);
+      rfBtnRef.current?.done?.(1.8);
+      showSakugaToast('RF ANALYSIS COMPLETE!');
+    }, 650);
   };
+
+  const flaggedTowers = towers.filter((t) => t.failureProb >= riskThreshold);
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', flexWrap: 'wrap', gap: '0.8rem' }}>
         <div>
           <span style={{ fontWeight: 800, fontSize: '1.2rem', fontFamily: 'var(--font-p3-display)', color: 'var(--p3-white)' }}>
             SECTOR 01 TELEMETRY // PYSPARK STREAM
@@ -303,20 +335,58 @@ function TelecomSimulator() {
             Airflow DAG Orchestration · 99.9% Reliability
           </p>
         </div>
-        <button
+        <SakugaButton
+          ref={rfBtnRef}
           onClick={runRandomForestModel}
           disabled={loading}
-          className="p3-btn p3-btn-sm"
+          size="sm"
         >
           {loading ? <RefreshCw size={14} className="spin" /> : <Play size={14} />}
           <span>{loading ? 'ANALYZING...' : 'RUN RF CLASSIFIER'}</span>
-        </button>
+        </SakugaButton>
+      </div>
+
+      {/* Risk Sensitivity Threshold Slider */}
+      <div
+        style={{
+          background: 'rgba(5, 12, 34, 0.85)',
+          border: '1.5px solid var(--p3-border)',
+          padding: '0.85rem 1rem 1rem',
+          marginBottom: '1rem',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: '1rem',
+        }}
+      >
+        <div>
+          <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--p3-cyan)', fontFamily: 'var(--font-p3-mono)' }}>
+            ANOMALY RISK THRESHOLD // {flaggedTowers.length} NODE{flaggedTowers.length === 1 ? '' : 'S'} FLAGGED
+          </div>
+          <div style={{ fontSize: '0.74rem', color: '#94A3B8', fontFamily: 'var(--font-p3-mono)' }}>
+            Drag slider to calibrate Random Forest alert sensitivity
+          </div>
+        </div>
+        <div style={{ minWidth: '220px', flex: '0 1 240px' }}>
+          <SakugaSlider
+            label="Anomaly Risk Threshold"
+            min={50}
+            max={95}
+            step={5}
+            unit="%"
+            value={riskThreshold}
+            onInput={(v) => setRiskThreshold(v)}
+            onChange={(v) => showSakugaToast(`RISK THRESHOLD: ${v}%`)}
+          />
+        </div>
       </div>
 
       {/* Tower Grid */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: '0.8rem', marginBottom: '1rem' }}>
         {towers.map((t) => {
-          const isAtRisk = t.status === 'CRITICAL RISK';
+          const isAtRisk = t.failureProb >= riskThreshold;
+          const statusLabel = isAtRisk ? 'CRITICAL RISK' : 'STABLE';
           return (
             <div
               key={t.id}
@@ -339,7 +409,7 @@ function TelecomSimulator() {
                     fontFamily: 'var(--font-p3-mono)',
                   }}
                 >
-                  {t.status}
+                  {statusLabel} ({t.failureProb}%)
                 </span>
               </div>
               <div style={{ fontSize: '0.78rem', color: '#94A3B8', marginBottom: '0.5rem' }}>{t.region}</div>
@@ -347,7 +417,7 @@ function TelecomSimulator() {
                 <div>PING: <strong>{t.latency}</strong></div>
                 <div>LOSS: <strong>{t.packetLoss}</strong></div>
                 <div>TEMP: <strong>{t.temp}</strong></div>
-                <div>LOAD: <strong>84%</strong></div>
+                <div>RISK: <strong style={{ color: isAtRisk ? 'var(--p3-crimson)' : 'var(--p3-cyan)' }}>{t.failureProb}%</strong></div>
               </div>
             </div>
           );
@@ -369,10 +439,10 @@ function TelecomSimulator() {
             <span>RANDOM FOREST CLASSIFICATION (90.4% CONFIDENCE)</span>
           </div>
           <p style={{ fontSize: '0.92rem', color: '#FFF', marginBottom: '0.5rem' }}>
-            🚩 <strong>Tower GAMMA-03: 92% Failure Probability detected</strong> within 48 hours.
+            🚩 <strong>{flaggedTowers.length > 0 ? flaggedTowers.map((t) => `${t.id} (${t.failureProb}%)`).join(', ') : 'No nodes'}</strong> exceeded {riskThreshold}% failure threshold within 48 hours.
           </p>
           <div style={{ fontSize: '0.82rem', color: '#CBD5E1', background: '#020617', padding: '0.6rem 0.8rem', border: '1px solid var(--p3-border)', fontFamily: 'var(--font-p3-mono)' }}>
-            ⚡ <strong>Automated Airflow Action:</strong> Diverted packet flow to BETA-02. Network downtime reduced by 20%. User education ticket averted.
+            ⚡ <strong>Automated Airflow Action:</strong> Diverted packet flow to healthy sectors. Network downtime reduced by 20%. User education ticket averted.
           </div>
         </div>
       )}
@@ -420,6 +490,7 @@ function SentimentSimulator() {
 
     setResult({ sentiment, confidence, emoji, color, entities });
     playPop();
+    showSakugaToast(`NLP: ${sentiment.split(' ')[0]} [${confidence}]`);
   };
 
   return (

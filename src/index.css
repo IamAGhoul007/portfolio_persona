@@ -40,6 +40,26 @@
 
   --p3-skew: skewX(-8deg);
   --p3-skew-rev: skewX(8deg);
+
+  /* Sakuga VFX Persona 3 Reload Theme Tokens */
+  --sk-card: #080F29;
+  --sk-ink: #E0F7FF;
+  --sk-dim: #64748B;
+  --sk-soft: #004CE8;
+  --sk-pri: #00D2FF;
+  --sk-pri-ink: #050814;
+  --sk-acc: #FFE600;
+  --sk-track: #1B2B5C;
+  --sk-r: 4px;
+  --sk-bw: 2.5px;
+  --sk-sh: 5px 5px 0px #000000;
+  --sk-btn-sh: 4px 4px 0px #000000, 0 0 16px rgba(0, 210, 255, 0.3);
+  --sk-btn-line: #00D2FF;
+  --sk-alt-sh: 4px 4px 0px #000000;
+  --sk-alt-line: #1B2B5C;
+  --sk-tick: #00D2FF;
+  --sk-fill: #00D2FF;
+  --sk-on-pri: #050814;
 }
 
 /* Light Mode / "Daylight Protocol - Gekkoukan Academy" */
@@ -101,6 +121,65 @@ body::before {
   z-index: 999;
   pointer-events: none;
   opacity: 0.22;
+  transition: opacity 0.25s ease;
+}
+
+body.no-scanlines::before {
+  opacity: 0;
+}
+
+/* Sakuga VFX Shadow DOM Part Overrides for P3 Typography & Tactical Polish */
+sakuga-button::part(button) {
+  font-family: var(--font-p3-display);
+  font-style: normal;
+  font-weight: 700;
+  font-size: 1.2rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 0.55rem 1.35rem;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+}
+
+sakuga-button[data-size="sm"]::part(button) {
+  padding: 0.35rem 0.95rem;
+  font-size: 1.02rem;
+  min-height: 36px;
+}
+
+sakuga-button[data-tone="crimson"] {
+  --sk-btn-line: #FF1E44;
+  --sk-btn-sh: 4px 4px 0px #000000, 0 0 18px rgba(255, 30, 68, 0.4);
+  --sk-card: #2A0815;
+}
+
+sakuga-button[data-tone="gold"] {
+  --sk-btn-line: #FFE600;
+  --sk-btn-sh: 4px 4px 0px #000000, 0 0 18px rgba(255, 230, 0, 0.35);
+}
+
+sakuga-toast::part(toast) {
+  font-family: var(--font-p3-tech);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  width: max-content;
+  min-width: 236px;
+  max-width: min(340px, 86vw);
+  border-color: var(--p3-cyan);
+  box-shadow: 5px 5px 0px #000000, 0 0 24px rgba(0, 210, 255, 0.35);
+}
+
+sakuga-slider::part(slider) {
+  font-family: var(--font-p3-mono);
+}
+
+sakuga-toggle.p3-compact-toggle {
+  margin: 26px 8px 6px;
+  transform: scale(0.76);
+  transform-origin: center center;
 }
 
 /* Selection */

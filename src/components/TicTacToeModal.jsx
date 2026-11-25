@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { X, RefreshCw, Trophy, Sparkles } from 'lucide-react';
 import { playPop, playBoop, playChime, playOneMore } from '../utils/audio';
+import { SakugaButton, showSakugaToast } from './SakugaControls';
 
 export function TicTacToeModal({ isOpen, onClose }) {
   const [board, setBoard] = useState(Array(9).fill(null));
@@ -118,12 +119,15 @@ export function TicTacToeModal({ isOpen, onClose }) {
     if (result.winner === 'X') {
       playOneMore();
       setScores((s) => ({ ...s, player: s.player + 1 }));
+      showSakugaToast('ONE MORE! AMAN WINS!');
     } else if (result.winner === 'O') {
       playPop();
       setScores((s) => ({ ...s, shadow: s.shadow + 1 }));
+      showSakugaToast('SHADOW COUNTERED!');
     } else {
       playChime();
       setScores((s) => ({ ...s, draws: s.draws + 1 }));
+      showSakugaToast('STALEMATE // DRAW');
     }
   };
 
@@ -277,14 +281,14 @@ export function TicTacToeModal({ isOpen, onClose }) {
         </div>
 
         {/* Actions */}
-        <div style={{ display: 'flex', gap: '0.8rem', justifyContent: 'center' }}>
-          <button onClick={resetGame} className="p3-btn p3-btn-sm" style={{ flex: 1 }}>
+        <div style={{ display: 'flex', gap: '0.8rem', justifyContent: 'center', alignItems: 'center', flexWrap: 'wrap' }}>
+          <SakugaButton size="sm" onClick={resetGame}>
             <RefreshCw size={16} />
             <span>REMATCH</span>
-          </button>
-          <button onClick={onClose} className="p3-btn p3-btn-secondary p3-btn-sm" style={{ flex: 1 }}>
+          </SakugaButton>
+          <SakugaButton variant="secondary" size="sm" onClick={onClose}>
             <span>CLOSE [B]</span>
-          </button>
+          </SakugaButton>
         </div>
       </div>
     </div>

@@ -8,12 +8,17 @@ import {
   playBgm,
   isBgmMuted,
   toggleBgmMute,
+  getBgmVolume,
+  setBgmVolume,
+  isSoundEnabled,
+  setSoundEnabled as setAudioSfxEnabled,
   resumeAudioContext
 } from '../utils/audio';
 import { ProjectModal } from './ProjectModal';
 import { TicTacToeModal } from './TicTacToeModal';
 import { ContactModal } from './ContactModal';
 import { GithubIcon, LinkedinIcon } from './Icons';
+import { SakugaButton, SakugaToggle, SakugaSlider, showSakugaToast } from './SakugaControls';
 import confetti from 'canvas-confetti';
 import {
   Zap,
@@ -67,7 +72,9 @@ export function Persona3Menu() {
   const [isGameOpen, setIsGameOpen] = useState(false);
   const [isContactOpen, setIsContactOpen] = useState(false);
   const [selectedSkillCategory, setSelectedSkillCategory] = useState('ALL');
-  const [soundEnabled, setSoundEnabled] = useState(true);
+  const [soundEnabled, setSoundEnabled] = useState(() => isSoundEnabled());
+  const [scanlinesEnabled, setScanlinesEnabled] = useState(true);
+  const [bgmVolume, setBgmVolumeState] = useState(() => getBgmVolume());
   const [confettiClicks, setConfettiClicks] = useState(0);
   const [isSecretUnlocked, setIsSecretUnlocked] = useState(false);
   const [bgmMuted, setBgmMuted] = useState(() => isBgmMuted());
@@ -158,6 +165,39 @@ export function Persona3Menu() {
     if (!newMuted) {
       setIsAudioUnlocked(true);
     }
+    showSakugaToast(newMuted ? 'BGM MUTED' : 'BGM ENGAGED');
+  };
+
+  const handleSetBgmState = (enabled) => {
+    if (Boolean(enabled) === !bgmMuted) return;
+    handleToggleBgm();
+  };
+
+  const handleVolumeInput = (val) => {
+    const updated = setBgmVolume(val);
+    setBgmVolumeState(updated);
+  };
+
+  const handleVolumeCommit = (val) => {
+    const updated = setBgmVolume(val);
+    setBgmVolumeState(updated);
+    showSakugaToast(`BGM VOLUME: ${updated}%`);
+  };
+
+  const handleToggleSfx = (enabled) => {
+    triggerHaptic(12);
+    setSoundEnabled(enabled);
+    setAudioSfxEnabled(enabled);
+    if (enabled) playChime();
+    showSakugaToast(enabled ? 'TACTICAL SFX: ON' : 'TACTICAL SFX: OFF');
+  };
+
+  const handleToggleScanlines = (enabled) => {
+    playPop();
+    triggerHaptic(12);
+    setScanlinesEnabled(enabled);
+    document.body.classList.toggle('no-scanlines', !enabled);
+    showSakugaToast(enabled ? 'CRT SCANLINES: ON' : 'CRT SCANLINES: OFF');
   };
 
   // Player Level & EXP system (resets to Level 0 and 0 XP on every page reload)
@@ -223,6 +263,7 @@ export function Persona3Menu() {
         });
       } catch (e) {}
       setLevelUpToast(`LEVEL UP! LV ${newLevel}`);
+      showSakugaToast(`LEVEL UP! LV ${newLevel}`);
       setTimeout(() => setLevelUpToast(null), 2500);
     }
   };
@@ -385,6 +426,7 @@ export function Persona3Menu() {
       if (nextCount >= 20 && !isSecretUnlocked) {
         setIsSecretUnlocked(true);
         playOneMore();
+        showSakugaToast('SECRET PROTOCOL UNLOCKED!');
         try {
           confetti({
             particleCount: 260,
@@ -393,6 +435,8 @@ export function Persona3Menu() {
             colors: ['#FFE600', '#FF1E44', '#00D2FF', '#FFFFFF', '#39FF14'],
           });
         } catch (e) {}
+      } else if (nextCount === 1 || nextCount % 5 === 0) {
+        showSakugaToast(`ALL-OUT CONFETTI! (${nextCount}/20)`);
       }
       return nextCount;
     });
@@ -962,7 +1006,14 @@ export function Persona3Menu() {
                 confettiClicks={confettiClicks}
                 isSecretUnlocked={isSecretUnlocked}
                 bgmMuted={bgmMuted}
-                onToggleBgm={handleToggleBgm}
+                onSetBgmEnabled={handleSetBgmState}
+                bgmVolume={bgmVolume}
+                onVolumeInput={handleVolumeInput}
+                onVolumeCommit={handleVolumeCommit}
+                sfxEnabled={soundEnabled}
+                onToggleSfx={handleToggleSfx}
+                scanlinesEnabled={scanlinesEnabled}
+                onToggleScanlines={handleToggleScanlines}
               />
             )}
           </div>
@@ -1156,47 +1207,42 @@ function HomePanel({ data, onSelectTab, onOpenContactModal }) {
         <div style={{ fontSize: '1rem', fontFamily: 'var(--font-p3-display)', color: '#94A3B8', marginBottom: '0.75rem', letterSpacing: '0.05em' }}>
           SELECT DEPLOYMENT VECTOR
         </div>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.8rem' }}>
-          <button
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.9rem', alignItems: 'center' }}>
+          <SakugaButton
             onClick={() => {
               playPop();
               onSelectTab('SKILL');
             }}
-            className="p3-btn"
-            style={{ fontSize: '1.1rem' }}
           >
             <span>INSPECT SKILLS</span>
-          </button>
-          <button
+          </SakugaButton>
+          <SakugaButton
+            variant="secondary"
             onClick={() => {
               playPop();
               onSelectTab('PERSONA');
             }}
-            className="p3-btn p3-btn-secondary"
-            style={{ fontSize: '1.1rem' }}
           >
             <span>VIEW PERSONA PROJECTS</span>
-          </button>
-          <button
+          </SakugaButton>
+          <SakugaButton
+            variant="secondary"
             onClick={() => {
               playPop();
               onSelectTab('STATS');
             }}
-            className="p3-btn p3-btn-secondary"
-            style={{ fontSize: '1.1rem' }}
           >
             <span>CAREER TELEMETRY</span>
-          </button>
-          <button
+          </SakugaButton>
+          <SakugaButton
+            variant="secondary"
             onClick={() => {
               playPop();
               onOpenContactModal();
             }}
-            className="p3-btn p3-btn-secondary"
-            style={{ fontSize: '1.1rem' }}
           >
             <span>INITIATE COMMS</span>
-          </button>
+          </SakugaButton>
         </div>
       </div>
     </div>
@@ -1442,17 +1488,17 @@ function PersonaPanel({ projects, onOpenSimulator }) {
               ))}
             </div>
 
-            <div style={{ display: 'flex', gap: '0.8rem', flexWrap: 'wrap' }}>
-              <button
+            <div style={{ display: 'flex', gap: '0.8rem', flexWrap: 'wrap', alignItems: 'center' }}>
+              <SakugaButton
+                size="sm"
                 onClick={() => {
                   playChime();
                   onOpenSimulator(proj);
                 }}
-                className="p3-btn p3-btn-sm"
               >
                 <Play size={14} />
                 <span>LAUNCH SIMULATOR</span>
-              </button>
+              </SakugaButton>
               <a
                 href={proj.github}
                 target="_blank"
@@ -1957,6 +2003,7 @@ function CommuPanel({ data, onOpenContactModal }) {
     playChime();
     navigator.clipboard.writeText(data.email);
     setCopied(true);
+    showSakugaToast('EMAIL COPIED!');
     setTimeout(() => setCopied(false), 2000);
   };
 
@@ -1980,9 +2027,9 @@ function CommuPanel({ data, onOpenContactModal }) {
               {data.email}
             </div>
           </div>
-          <button onClick={copyEmail} className="p3-btn p3-btn-sm">
+          <SakugaButton onClick={copyEmail} size="sm" showDoneOnClick>
             <span>{copied ? 'COPIED!' : 'COPY'}</span>
-          </button>
+          </SakugaButton>
         </div>
 
         {/* Phone */}
@@ -2029,7 +2076,20 @@ function CommuPanel({ data, onOpenContactModal }) {
 // -------------------------------------------------------------
 // SUBPANEL 7: SYSTEM (Audio & System Controls)
 // -------------------------------------------------------------
-function SystemPanel({ onCelebrate, confettiClicks, isSecretUnlocked, bgmMuted, onToggleBgm }) {
+function SystemPanel({
+  onCelebrate,
+  confettiClicks,
+  isSecretUnlocked,
+  bgmMuted,
+  onSetBgmEnabled,
+  bgmVolume,
+  onVolumeInput,
+  onVolumeCommit,
+  sfxEnabled,
+  onToggleSfx,
+  scanlinesEnabled,
+  onToggleScanlines,
+}) {
   return (
     <div>
       <div style={{ marginBottom: '1.5rem' }}>
@@ -2041,7 +2101,7 @@ function SystemPanel({ onCelebrate, confettiClicks, isSecretUnlocked, bgmMuted, 
         </h2>
       </div>
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '1.2rem', maxWidth: '480px' }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '1.2rem', maxWidth: '520px' }}>
         {/* Lo-Fi Background Music Controller Card */}
         <div
           style={{
@@ -2050,61 +2110,115 @@ function SystemPanel({ onCelebrate, confettiClicks, isSecretUnlocked, bgmMuted, 
             boxShadow: bgmMuted ? '3px 3px 0 #000' : '5px 5px 0 #000, 0 0 25px rgba(0, 210, 255, 0.3)',
             padding: '1.2rem 1.4rem',
             display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            flexWrap: 'wrap',
-            gap: '0.9rem',
-            transform: 'skewX(-4deg)',
+            flexDirection: 'column',
+            gap: '1rem',
             transition: 'all 0.18s ease',
+            overflow: 'visible',
           }}
         >
-          <div style={{ transform: 'skewX(4deg)' }}>
-            <div style={{ fontFamily: 'var(--font-p3-mono)', fontSize: '0.78rem', color: 'var(--p3-cyan)', letterSpacing: '0.06em', marginBottom: '0.2rem' }}>
-              AUDIO FREQUENCY // PERSONA 3 LO-FI
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.8rem' }}>
+            <div>
+              <div style={{ fontFamily: 'var(--font-p3-mono)', fontSize: '0.78rem', color: 'var(--p3-cyan)', letterSpacing: '0.06em', marginBottom: '0.2rem' }}>
+                AUDIO FREQUENCY // PERSONA 3 LO-FI
+              </div>
+              <div style={{ fontFamily: 'var(--font-p3-display)', fontSize: '1.45rem', color: '#FFF', fontWeight: 800 }}>
+                {bgmMuted ? 'BGM: MUTED 🔇' : 'BGM: PLAYING 🎵'}
+              </div>
+              <div style={{ fontSize: '0.78rem', color: '#94A3B8', fontFamily: 'var(--font-p3-mono)', marginTop: '0.2rem' }}>
+                Iwatodai Dorm -Reload- Lo-Fi Beats
+              </div>
             </div>
-            <div style={{ fontFamily: 'var(--font-p3-display)', fontSize: '1.45rem', color: '#FFF', fontWeight: 800 }}>
-              {bgmMuted ? 'BGM: MUTED 🔇' : 'BGM: PLAYING 🎵'}
-            </div>
-            <div style={{ fontSize: '0.78rem', color: '#94A3B8', fontFamily: 'var(--font-p3-mono)', marginTop: '0.2rem' }}>
-              Iwatodai Dorm -Reload- Lo-Fi Beats
-            </div>
+
+            <SakugaToggle
+              checked={!bgmMuted}
+              onChange={onSetBgmEnabled}
+              label="Background Music"
+            />
           </div>
 
-          <button
-            onClick={onToggleBgm}
-            className={`p3-btn p3-btn-sm ${bgmMuted ? 'p3-btn-secondary' : 'p3-btn-crimson'}`}
-            style={{
-              fontSize: '1rem',
-              minHeight: '44px',
-              padding: '0.45rem 1.2rem',
-              transform: 'skewX(4deg)',
-              cursor: 'pointer',
-            }}
-            aria-label={bgmMuted ? 'Unmute Persona 3 Lo-Fi Background Music' : 'Mute Persona 3 Lo-Fi Background Music'}
-          >
-            {bgmMuted ? (
-              <>
-                <VolumeX size={18} />
-                <span>UNMUTE BGM</span>
-              </>
-            ) : (
-              <>
-                <Volume2 size={18} />
-                <span>MUTE BGM</span>
-              </>
-            )}
-          </button>
+          {/* Master BGM Volume Slider */}
+          <div style={{ borderTop: '1px solid rgba(27, 43, 92, 0.8)', paddingTop: '0.85rem' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem' }}>
+              <span style={{ fontFamily: 'var(--font-p3-mono)', fontSize: '0.76rem', color: '#CBD5E1', letterSpacing: '0.05em' }}>
+                MASTER BGM GAIN
+              </span>
+              <span style={{ fontFamily: 'var(--font-p3-mono)', fontSize: '0.78rem', color: 'var(--p3-cyan)', fontWeight: 700 }}>
+                {bgmVolume}%
+              </span>
+            </div>
+            <SakugaSlider
+              label="BGM Volume"
+              min={0}
+              max={100}
+              step={1}
+              unit="%"
+              value={bgmVolume}
+              disabled={bgmMuted}
+              onInput={onVolumeInput}
+              onChange={onVolumeCommit}
+            />
+          </div>
+        </div>
+
+        {/* Tactical Interface Toggles (SFX & CRT Scanlines) */}
+        <div
+          style={{
+            background: 'rgba(5, 14, 42, 0.85)',
+            border: '1.5px solid var(--p3-border)',
+            boxShadow: '3px 3px 0 #000',
+            padding: '1.1rem 1.4rem',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '0.9rem',
+            overflow: 'visible',
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem' }}>
+            <div>
+              <div style={{ fontFamily: 'var(--font-p3-display)', fontSize: '1.35rem', color: '#FFF', lineHeight: 1.1 }}>
+                TACTICAL UI SFX
+              </div>
+              <div style={{ fontFamily: 'var(--font-p3-mono)', fontSize: '0.75rem', color: '#94A3B8' }}>
+                Web Audio synth chirps, clicks &amp; level-up fanfares
+              </div>
+            </div>
+            <SakugaToggle
+              checked={sfxEnabled}
+              onChange={onToggleSfx}
+              label="Tactical UI SFX"
+            />
+          </div>
+
+          <div style={{ height: '1px', background: 'rgba(27, 43, 92, 0.7)' }} />
+
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem' }}>
+            <div>
+              <div style={{ fontFamily: 'var(--font-p3-display)', fontSize: '1.35rem', color: '#FFF', lineHeight: 1.1 }}>
+                CRT SCANLINE OVERLAY
+              </div>
+              <div style={{ fontFamily: 'var(--font-p3-mono)', fontSize: '0.75rem', color: '#94A3B8' }}>
+                Tartarus terminal monitor scanline filter
+              </div>
+            </div>
+            <SakugaToggle
+              checked={scanlinesEnabled}
+              onChange={onToggleScanlines}
+              label="CRT Scanlines"
+            />
+          </div>
         </div>
 
         {/* Celebrate Confetti Button (Click 20 times to unlock secret) */}
-        <button
-          onClick={onCelebrate}
-          className="p3-btn p3-btn-crimson"
-          style={{ padding: '0.8rem 1.5rem', fontSize: '1.3rem' }}
-        >
-          <Sparkles size={20} />
-          <span>CELEBRATE JOURNEY [CONFETTI]</span>
-        </button>
+        <div style={{ paddingTop: '0.2rem' }}>
+          <SakugaButton
+            tone="crimson"
+            showDoneOnClick
+            onClick={onCelebrate}
+          >
+            <Sparkles size={20} />
+            <span>CELEBRATE JOURNEY [CONFETTI]</span>
+          </SakugaButton>
+        </div>
 
         {/* Secret Unlocked Badge */}
         {isSecretUnlocked && (

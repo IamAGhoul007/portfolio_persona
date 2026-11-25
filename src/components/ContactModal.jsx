@@ -3,6 +3,7 @@ import { RESUME_DATA } from '../data/resumeData';
 import { playPop, playBoop, playChime } from '../utils/audio';
 import { X, Mail, Phone, MapPin, Copy, Check, Radio, Shield } from 'lucide-react';
 import { GithubIcon, LinkedinIcon } from './Icons';
+import { SakugaButton, showSakugaToast } from './SakugaControls';
 
 export function ContactModal({ isOpen, onClose }) {
   const [copiedField, setCopiedField] = useState(null);
@@ -13,6 +14,7 @@ export function ContactModal({ isOpen, onClose }) {
     playChime();
     navigator.clipboard.writeText(text);
     setCopiedField(fieldName);
+    showSakugaToast(fieldName === 'email' ? 'EMAIL COPIED!' : 'PHONE COPIED!');
     setTimeout(() => setCopiedField(null), 2000);
   };
 
@@ -99,13 +101,13 @@ export function ContactModal({ isOpen, onClose }) {
               </div>
             </div>
 
-            <button
+            <SakugaButton
+              size="sm"
+              showDoneOnClick
               onClick={() => handleCopy(RESUME_DATA.email, 'email')}
-              className="p3-btn p3-btn-sm"
-              style={{ fontSize: '1rem', minHeight: '34px', padding: '0.3rem 0.8rem' }}
             >
               <span>{copiedField === 'email' ? 'COPIED!' : 'COPY'}</span>
-            </button>
+            </SakugaButton>
           </div>
 
           {/* Phone */}
@@ -146,13 +148,13 @@ export function ContactModal({ isOpen, onClose }) {
               </div>
             </div>
 
-            <button
+            <SakugaButton
+              size="sm"
+              showDoneOnClick
               onClick={() => handleCopy(RESUME_DATA.phone, 'phone')}
-              className="p3-btn p3-btn-sm"
-              style={{ fontSize: '1rem', minHeight: '34px', padding: '0.3rem 0.8rem' }}
             >
               <span>{copiedField === 'phone' ? 'COPIED!' : 'COPY'}</span>
-            </button>
+            </SakugaButton>
           </div>
 
           {/* Location */}
