@@ -11,6 +11,7 @@ import {
   SakugaCheckbox,
   showSakugaToast,
 } from './SakugaControls';
+import { HudAreaChart, TargetingUI } from './TwentyFirstUI';
 
 export function ProjectModal({ project, allProjects = [], onSelectProject, onClose }) {
   useEffect(() => {
@@ -413,6 +414,15 @@ function TelecomSimulator() {
 
   const flaggedTowers = towers.filter((t) => t.failureProb >= riskThreshold);
 
+  const telemetrySeries = [
+    { time: 'T-25m', value: Math.max(12, Math.round(riskThreshold * 0.42)) },
+    { time: 'T-20m', value: Math.max(18, Math.round(riskThreshold * 0.58)) },
+    { time: 'T-15m', value: 48 },
+    { time: 'T-10m', value: 62 },
+    { time: 'T-05m', value: flaggedTowers.length ? 92 : 54 },
+    { time: 'LIVE', value: predictionRun ? (autoDivert ? 24 : 88) : 74 },
+  ];
+
   return (
     <div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', flexWrap: 'wrap', gap: '0.8rem' }}>
@@ -514,6 +524,31 @@ function TelecomSimulator() {
             Auto-Divert At-Risk Traffic
           </SakugaCheckbox>
         </div>
+      </div>
+
+      {/* 21st.dev HUD Area Chart: Live PySpark Packet Anomaly Stream */}
+      <div style={{ marginBottom: '1rem', border: '1px solid var(--p3-border)', padding: '0.55rem', background: 'rgba(4, 9, 26, 0.7)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.45rem', gap: '0.5rem' }}>
+          <span style={{ fontFamily: 'var(--font-p3-mono)', fontSize: '0.72rem', color: 'var(--p3-cyan)', fontWeight: 700 }}>
+            21ST HUD STREAM // ANOMALY RISK WAVEFORM
+          </span>
+          {loading && (
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', fontFamily: 'var(--font-p3-mono)', fontSize: '0.7rem', color: 'var(--p3-gold)' }}>
+              <TargetingUI style={{ width: '24px', height: '24px' }} pathColor="#FFE600" outerRingColor="rgba(255, 230, 0, 0.55)" />
+              LOCKING TARGETS...
+            </span>
+          )}
+        </div>
+        <HudAreaChart
+          data={telemetrySeries}
+          showYAxis={true}
+          gradientColor={flaggedTowers.length > 0 && !autoDivert ? '#FF1E44' : '#00D2FF'}
+          borderColor={flaggedTowers.length > 0 && !autoDivert ? '#FF1E44' : '#00D2FF'}
+          dotColor="#00D2FF"
+          unit="% RISK"
+          title="PYSPARK TELEMETRY"
+          height={155}
+        />
       </div>
 
       {/* Tower Grid */}

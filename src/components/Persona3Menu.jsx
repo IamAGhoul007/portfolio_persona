@@ -18,6 +18,14 @@ import { ProjectModal } from './ProjectModal';
 import { TicTacToeModal } from './TicTacToeModal';
 import { ContactModal } from './ContactModal';
 import { AchievementsPanel } from './AchievementsPanel';
+import { CommandPalette } from './CommandPalette';
+import {
+  TargetingUI,
+  HudAreaChart,
+  HolographicCard,
+  ScrambleText,
+  HudStatusBadge,
+} from './TwentyFirstUI';
 import { GithubIcon, LinkedinIcon } from './Icons';
 import {
   ACHIEVEMENTS,
@@ -62,6 +70,7 @@ import {
   Home,
   LayoutGrid,
   Trophy,
+  Search,
   X
 } from 'lucide-react';
 
@@ -101,6 +110,9 @@ export function Persona3Menu() {
   const [bgmMuted, setBgmMuted] = useState(() => isBgmMuted());
   const [isAudioUnlocked, setIsAudioUnlocked] = useState(false);
   const [isMobileDrawerOpen, setIsMobileDrawerOpen] = useState(false);
+  const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
+  const [showTargetingHud, setShowTargetingHud] = useState(true);
+  const [targetingKey, setTargetingKey] = useState(0);
   const [archiveRating, setArchiveRating] = useState(0);
   const [ratingBonusGiven, setRatingBonusGiven] = useState(false);
   const [achState, setAchState] = useState(() => loadAchievementState());
@@ -567,6 +579,14 @@ export function Persona3Menu() {
   // Keyboard JRPG Console Controller Navigation
   useEffect(() => {
     const handleKeyDown = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        playPop();
+        setIsCommandPaletteOpen((prev) => !prev);
+        return;
+      }
+
+      if (isCommandPaletteOpen) return;
       if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
 
       if (e.key === 'Escape') {
@@ -617,7 +637,7 @@ export function Persona3Menu() {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [activeTab, menuItems, activeSimulatorProject, isGameOpen, isContactOpen]);
+  }, [activeTab, menuItems, activeSimulatorProject, isGameOpen, isContactOpen, isCommandPaletteOpen]);
 
   const handleCelebrate = () => {
     playChime();
@@ -947,6 +967,27 @@ export function Persona3Menu() {
               {bgmMuted ? <VolumeX size={13} /> : <Volume2 size={13} />}
               <span>{bgmMuted ? 'BGM OFF' : 'BGM ON'}</span>
             </button>
+
+            <HudStatusBadge
+              label="S.E.E.S."
+              status={clockTime.isDarkHour ? 'DARK HOUR' : 'ACTIVE'}
+              tone={clockTime.isDarkHour ? 'green' : 'cyan'}
+            />
+
+            <button
+              type="button"
+              className="p3-cmd-trigger"
+              onClick={() => {
+                playPop();
+                setIsCommandPaletteOpen(true);
+              }}
+              title="Open Tactical Command Palette (Ctrl+K / Cmd+K)"
+              aria-label="Open Tactical Command Palette"
+            >
+              <Search size={13} />
+              <span>CMD</span>
+              <kbd>CTRL+K</kbd>
+            </button>
           </div>
         </div>
       </div>
@@ -1029,6 +1070,46 @@ export function Persona3Menu() {
                 filter: 'contrast(1.08) brightness(1.02)',
               }}
             />
+
+            {/* 21st.dev Animated HUD Targeting Reticle Overlay */}
+            {showTargetingHud && (
+              <div className="p3-targeting-overlay">
+                <TargetingUI
+                  key={targetingKey}
+                  className="p3-targeting-svg"
+                  pathColor={clockTime.isDarkHour ? '#39FF14' : '#00D2FF'}
+                  outerRingColor={clockTime.isDarkHour ? 'rgba(57, 255, 20, 0.55)' : 'rgba(0, 210, 255, 0.5)'}
+                />
+              </div>
+            )}
+
+            <div className="p3-targeting-controls">
+              {showTargetingHud && (
+                <button
+                  type="button"
+                  className="p3-targeting-btn"
+                  onClick={() => {
+                    playBoop();
+                    setTargetingKey((k) => k + 1);
+                  }}
+                  title="Replay HUD Target Lock"
+                >
+                  LOCK
+                </button>
+              )}
+              <button
+                type="button"
+                className="p3-targeting-btn"
+                onClick={() => {
+                  playPop();
+                  setShowTargetingHud((prev) => !prev);
+                }}
+                title="Toggle HUD Reticle"
+              >
+                {showTargetingHud ? 'HUD ON' : 'HUD OFF'}
+              </button>
+            </div>
+
             {/* Overlay label */}
             <div
               className="p3-protagonist-label"
@@ -1322,7 +1403,7 @@ export function Persona3Menu() {
           }}
         >
           <span className="p3-keyboard-hints" style={{ fontSize: '0.85rem', color: '#94A3B8', fontFamily: 'var(--font-p3-mono)', marginRight: '0.4rem' }}>
-            <span style={{ color: 'var(--p3-gold)' }}>[W/S/↑/↓]</span> SELECT &middot; <span style={{ color: 'var(--p3-gold)' }}>[1-9]</span> JUMP &middot; <span style={{ color: 'var(--p3-gold)' }}>[M]</span> MUTE
+            <span style={{ color: 'var(--p3-gold)' }}>[W/S/↑/↓]</span> SELECT &middot; <span style={{ color: 'var(--p3-gold)' }}>[1-9]</span> JUMP &middot; <span style={{ color: 'var(--p3-gold)' }}>[CTRL+K]</span> CMD &middot; <span style={{ color: 'var(--p3-gold)' }}>[M]</span> MUTE
           </span>
           <span>
             <span style={{ color: 'var(--p3-cyan)' }}>Ⓐ</span> CONFIRM
@@ -1454,6 +1535,19 @@ export function Persona3Menu() {
                 <span>DIRECT COMMS</span>
                 <Mail size={16} />
               </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsMobileDrawerOpen(false);
+                  playPop();
+                  setIsCommandPaletteOpen(true);
+                }}
+                className="p3-mobile-drawer-item"
+                style={{ borderColor: 'var(--p3-cyan)', color: 'var(--p3-cyan)', gridColumn: '1 / -1' }}
+              >
+                <span>QUICK COMMAND SEARCH (SECTORS / SKILLS / SIMS)</span>
+                <Search size={16} />
+              </button>
             </div>
           </div>
         </div>
@@ -1472,6 +1566,31 @@ export function Persona3Menu() {
           onClose={() => setIsContactOpen(false)}
         />
       )}
+
+      <CommandPalette
+        isOpen={isCommandPaletteOpen}
+        onClose={() => setIsCommandPaletteOpen(false)}
+        menuItems={menuItems}
+        projects={RESUME_DATA.projects}
+        skillsData={RESUME_DATA.skillsData}
+        bgmMuted={bgmMuted}
+        onSelectTab={handleSelectTab}
+        onOpenSimulator={(p) => {
+          setActiveTab('PERSONA');
+          setActiveSimulatorProject(p);
+        }}
+        onOpenContact={() => setIsContactOpen(true)}
+        onToggleBgm={handleToggleBgm}
+        onToggleScanlines={() => handleToggleScanlines(!scanlinesEnabled)}
+        onCelebrate={handleCelebrate}
+        onJumpToSkill={(skillName) => {
+          setActiveTab('SKILL');
+          setSelectedSkillCategory('ALL');
+          addXp(100);
+          recordAchievementEvent('SKILL_CLICKED', skillName);
+          showSakugaToast(`OVERCLOCKED: ${skillName} +100 XP`);
+        }}
+      />
     </div>
   );
 }
@@ -1518,7 +1637,7 @@ function HomePanel({ data, onSelectTab, onOpenContactModal }) {
           <span>MISSION DECK // S.E.E.S. ARCHIVE ENTRANCE</span>
         </div>
         <h2 style={{ fontSize: '2.5rem', color: '#FFF', lineHeight: 1.05, marginTop: '0.35rem' }}>
-          WELCOME, OPERATIVE
+          <ScrambleText text="WELCOME, OPERATIVE" speed={24} />
         </h2>
         <div style={{ fontFamily: 'var(--font-p3-tech)', color: 'var(--p3-cyan)', fontSize: '1.05rem', marginTop: '0.25rem', letterSpacing: '0.04em' }}>
           AMAN MATHUR // AI ARCHITECT &amp; SOFTWARE DEVELOPMENT ENGINEER
@@ -1585,16 +1704,17 @@ function HomePanel({ data, onSelectTab, onOpenContactModal }) {
         </div>
         <div className="p3-grid-telemetry">
           {data.stats.map((stat, i) => (
-            <div
+            <HolographicCard
               key={i}
+              borderBeam={i === 0}
+              beamColor="var(--p3-cyan)"
               style={{
                 background: 'rgba(5, 14, 42, 0.8)',
                 border: '1px solid var(--p3-border)',
                 padding: '0.9rem 1rem',
-                transform: 'skewX(-4deg)',
               }}
             >
-              <div style={{ transform: 'skewX(4deg)' }}>
+              <div>
                 <div style={{ fontSize: '0.72rem', color: '#94A3B8', fontFamily: 'var(--font-p3-mono)', marginBottom: '0.2rem' }}>
                   {stat.label}
                 </div>
@@ -1605,7 +1725,7 @@ function HomePanel({ data, onSelectTab, onOpenContactModal }) {
                   {stat.detail}
                 </div>
               </div>
-            </div>
+            </HolographicCard>
           ))}
         </div>
       </div>
@@ -1946,8 +2066,12 @@ function PersonaPanel({ projects, onOpenSimulator }) {
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: '1.8rem' }}>
         {projects.map((proj, idx) => (
-          <div
+          <HolographicCard
             key={proj.id}
+            className="p3-project-card"
+            borderBeam={idx === 0}
+            beamColor="var(--p3-cyan)"
+            spotlightColor={idx === 2 ? 'rgba(255, 230, 0, 0.18)' : 'rgba(0, 210, 255, 0.2)'}
             style={{
               background: 'rgba(5, 14, 42, 0.85)',
               borderLeft: '4px solid var(--p3-cyan)',
@@ -1956,7 +2080,6 @@ function PersonaPanel({ projects, onOpenSimulator }) {
               borderBottom: '1px solid var(--p3-border)',
               padding: '1.6rem 1.8rem',
               boxShadow: '4px 4px 0px #000',
-              transition: 'all 0.18s ease',
             }}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '0.6rem', marginBottom: '0.4rem' }}>
@@ -2035,7 +2158,7 @@ function PersonaPanel({ projects, onOpenSimulator }) {
                 <span>VIEW REPOSITORY</span>
               </a>
             </div>
-          </div>
+          </HolographicCard>
         ))}
       </div>
     </div>
@@ -2339,6 +2462,15 @@ function PersonaRadarChart() {
 // -------------------------------------------------------------
 // SUBPANEL 3: STATS (Experience & Deployment)
 // -------------------------------------------------------------
+const CAREER_TELEMETRY_SERIES = [
+  { time: 'MAY 24', value: 30 },
+  { time: 'AUG 24', value: 64 },
+  { time: 'DEC 24', value: 78 },
+  { time: 'FEB 26', value: 89 },
+  { time: 'MAY 26', value: 94 },
+  { time: 'JUL 26', value: 99 },
+];
+
 function StatsPanel({ experiences }) {
   return (
     <div>
@@ -2347,60 +2479,104 @@ function StatsPanel({ experiences }) {
           <span>CHARACTER STATS // DEPLOYMENT</span>
         </div>
         <h2 style={{ fontSize: '2.4rem', color: '#FFF', lineHeight: 1, marginTop: '0.3rem' }}>
-          CAREER & WORK TELEMETRY
+          <ScrambleText text="CAREER & WORK TELEMETRY" speed={20} />
         </h2>
       </div>
 
       {/* Persona 5-Axis Arcana Radar Chart */}
       <PersonaRadarChart />
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
-        {experiences.map((exp) => (
-          <div
-            key={exp.id}
-            style={{
-              background: 'rgba(5, 14, 42, 0.75)',
-              borderLeft: `4px solid ${exp.color}`,
-              borderTop: '1px solid var(--p3-border)',
-              borderRight: '1px solid var(--p3-border)',
-              borderBottom: '1px solid var(--p3-border)',
-              padding: '1.4rem',
-            }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '0.6rem', marginBottom: '0.4rem' }}>
-              <div>
-                <h3 style={{ fontFamily: 'var(--font-p3-display)', fontSize: '1.7rem', color: '#FFF', lineHeight: 1 }}>
-                  {exp.role}
-                </h3>
-                <div style={{ fontFamily: 'var(--font-p3-tech)', fontSize: '1.1rem', color: 'var(--p3-cyan)' }}>
-                  {exp.company} // {exp.location}
+      {/* 21st.dev HUD Area Chart: Operational Velocity & Reliability */}
+      <div
+        style={{
+          background: 'rgba(5, 14, 42, 0.85)',
+          border: '1.5px solid var(--p3-border)',
+          padding: '1rem 1.15rem',
+          marginBottom: '1.8rem',
+          boxShadow: '4px 4px 0 #000',
+        }}
+      >
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.75rem' }}>
+          <div>
+            <div style={{ fontFamily: 'var(--font-p3-mono)', fontSize: '0.74rem', color: 'var(--p3-cyan)' }}>
+              OPERATIONAL RELIABILITY INDEX // 2024–2026
+            </div>
+            <div style={{ fontFamily: 'var(--font-p3-display)', fontSize: '1.45rem', color: '#FFF', lineHeight: 1.1 }}>
+              SYSTEMS SCALE &amp; AI ACCURACY TRAJECTORY
+            </div>
+          </div>
+          <span style={{ fontFamily: 'var(--font-p3-mono)', fontSize: '0.72rem', color: 'var(--p3-gold)', fontWeight: 700 }}>
+            HOVER GRAPH TO INSPECT
+          </span>
+        </div>
+        <HudAreaChart
+          data={CAREER_TELEMETRY_SERIES}
+          showYAxis={true}
+          gradientColor="#00D2FF"
+          borderColor="#00D2FF"
+          dotColor="#00D2FF"
+          unit="% RELIABILITY"
+          title="AIRFLOW / PRODAPT INDEX"
+          height={185}
+        />
+      </div>
+
+      {/* Vertical Experience Deployment Timeline */}
+      <div className="p3-timeline">
+        {experiences.map((exp, idx) => (
+          <div key={exp.id} className="p3-timeline-item">
+            <span
+              className={`p3-timeline-node ${idx === 0 ? 'active' : ''}`}
+              style={{ '--node-color': exp.color }}
+              aria-hidden="true"
+            />
+            <HolographicCard
+              borderBeam={idx === 0}
+              beamColor={exp.color}
+              style={{
+                background: 'rgba(5, 14, 42, 0.78)',
+                borderLeft: `4px solid ${exp.color}`,
+                borderTop: '1px solid var(--p3-border)',
+                borderRight: '1px solid var(--p3-border)',
+                borderBottom: '1px solid var(--p3-border)',
+                padding: '1.4rem',
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '0.6rem', marginBottom: '0.4rem' }}>
+                <div>
+                  <h3 style={{ fontFamily: 'var(--font-p3-display)', fontSize: '1.7rem', color: '#FFF', lineHeight: 1 }}>
+                    {exp.role}
+                  </h3>
+                  <div style={{ fontFamily: 'var(--font-p3-tech)', fontSize: '1.1rem', color: 'var(--p3-cyan)' }}>
+                    {exp.company} // {exp.location}
+                  </div>
+                </div>
+                <div style={{ fontFamily: 'var(--font-p3-mono)', fontSize: '0.85rem', color: idx === 0 ? 'var(--p3-gold)' : '#94A3B8', fontWeight: idx === 0 ? 700 : 400 }}>
+                  {exp.period}
                 </div>
               </div>
-              <div style={{ fontFamily: 'var(--font-p3-mono)', fontSize: '0.85rem', color: '#94A3B8' }}>
-                {exp.period}
+
+              <div style={{ background: 'rgba(0, 210, 255, 0.08)', padding: '0.4rem 0.8rem', fontSize: '0.88rem', color: '#E0F2FE', marginBottom: '0.8rem', fontFamily: 'var(--font-p3-mono)' }}>
+                ★ MANDATE: {exp.highlight}
               </div>
-            </div>
 
-            <div style={{ background: 'rgba(0, 210, 255, 0.08)', padding: '0.4rem 0.8rem', fontSize: '0.88rem', color: '#E0F2FE', marginBottom: '0.8rem', fontFamily: 'var(--font-p3-mono)' }}>
-              ★ MANDATE: {exp.highlight}
-            </div>
+              <ul style={{ listStyle: 'none', display: 'flex', flexDirection: 'column', gap: '0.5rem', marginBottom: '1rem' }}>
+                {exp.responsibilities.slice(0, 3).map((r, i) => (
+                  <li key={i} style={{ fontSize: '0.9rem', color: '#CBD5E1', display: 'flex', gap: '0.5rem' }}>
+                    <span style={{ color: 'var(--p3-cyan)' }}>&gt;</span>
+                    <span>{r}</span>
+                  </li>
+                ))}
+              </ul>
 
-            <ul style={{ listStyle: 'none', display: 'flex', flexDirection: 'column', gap: '0.5rem', marginBottom: '1rem' }}>
-              {exp.responsibilities.slice(0, 3).map((r, i) => (
-                <li key={i} style={{ fontSize: '0.9rem', color: '#CBD5E1', display: 'flex', gap: '0.5rem' }}>
-                  <span style={{ color: 'var(--p3-cyan)' }}>&gt;</span>
-                  <span>{r}</span>
-                </li>
-              ))}
-            </ul>
-
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
-              {exp.skills.map((s) => (
-                <span key={s} className="p3-tag" style={{ fontSize: '0.72rem' }}>
-                  <span>{s}</span>
-                </span>
-              ))}
-            </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
+                {exp.skills.map((s) => (
+                  <span key={s} className="p3-tag" style={{ fontSize: '0.72rem' }}>
+                    <span>{s}</span>
+                  </span>
+                ))}
+              </div>
+            </HolographicCard>
           </div>
         ))}
       </div>
@@ -2445,14 +2621,17 @@ function EquipPanel({ certifications }) {
 
       <div className="p3-grid-certs">
         {visibleCerts.map((cert) => (
-          <div
+          <HolographicCard
             key={cert.title}
+            borderBeam={Boolean(cert.featured)}
+            beamColor={cert.issuer === 'Anthropic' ? 'var(--p3-crimson)' : 'var(--p3-cyan)'}
+            spotlightColor={cert.issuer === 'Anthropic' ? 'rgba(255, 30, 68, 0.2)' : 'rgba(0, 210, 255, 0.2)'}
             onClick={() => {
               playChime();
               recordAchievementEvent('EQUIP_CHECKED');
             }}
             style={{
-              background: 'rgba(5, 14, 42, 0.8)',
+              background: 'rgba(5, 14, 42, 0.82)',
               border: cert.featured ? '2px solid var(--p3-cyan)' : '1px solid var(--p3-border)',
               padding: '1.2rem',
               cursor: 'pointer',
@@ -2480,7 +2659,7 @@ function EquipPanel({ certifications }) {
                 {cert.description}
               </p>
             </div>
-          </div>
+          </HolographicCard>
         ))}
       </div>
     </div>
@@ -2504,10 +2683,12 @@ function CalendarPanel({ education }) {
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
         {education.map((edu, idx) => (
-          <div
+          <HolographicCard
             key={edu.institution}
+            borderBeam={idx === 0}
+            beamColor="var(--p3-cyan)"
             style={{
-              background: 'rgba(5, 14, 42, 0.8)',
+              background: 'rgba(5, 14, 42, 0.82)',
               border: '2px solid var(--p3-cyan)',
               padding: '1.5rem',
             }}
@@ -2533,7 +2714,7 @@ function CalendarPanel({ education }) {
             <div style={{ background: 'rgba(0, 210, 255, 0.08)', padding: '0.5rem 0.8rem', fontSize: '0.88rem', color: '#E0F2FE' }}>
               ★ {edu.highlight}
             </div>
-          </div>
+          </HolographicCard>
         ))}
       </div>
     </div>

@@ -15,6 +15,7 @@ import {
   SakugaButton,
   showSakugaToast,
 } from './SakugaControls';
+import { HolographicCard } from './TwentyFirstUI';
 
 export function AchievementsPanel({ achievementState, sessionLevel = 0, onResetAchievements }) {
   const [tierFilter, setTierFilter] = useState('ALL');
@@ -199,8 +200,11 @@ export function AchievementsPanel({ achievementState, sessionLevel = 0, onResetA
             const pct = Math.min(100, Math.round((currentVal / ach.progressTarget) * 100));
 
             return (
-              <div
+              <HolographicCard
                 key={ach.id}
+                borderBeam={isUnlocked && (ach.tier === 'HARD' || ach.tier === 'IMPOSSIBLE')}
+                beamColor={tierMeta.color}
+                spotlightColor={tierMeta.bg}
                 style={{
                   background: isUnlocked ? 'rgba(5, 16, 48, 0.92)' : 'rgba(5, 10, 28, 0.72)',
                   border: isUnlocked ? `2px solid ${tierMeta.color}` : '1px solid var(--p3-border)',
@@ -299,7 +303,7 @@ export function AchievementsPanel({ achievementState, sessionLevel = 0, onResetA
                     </span>
                   </div>
                 </div>
-              </div>
+              </HolographicCard>
             );
           })}
         </div>

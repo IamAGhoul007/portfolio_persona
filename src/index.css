@@ -41,6 +41,15 @@
   --p3-skew: skewX(-8deg);
   --p3-skew-rev: skewX(8deg);
 
+  /* 21st.dev Cyberpunk / Blue Vivid Harmonized Chart & Glow Tokens */
+  --p3-chart-1: #00D2FF;
+  --p3-chart-2: #0066FF;
+  --p3-chart-3: #FF1E44;
+  --p3-chart-4: #FFE600;
+  --p3-chart-5: #A855F7;
+  --p3-beam-color: #00D2FF;
+  --p3-spotlight: rgba(0, 210, 255, 0.22);
+
   /* Sakuga VFX Persona 3 Reload Theme Tokens */
   --sk-card: #00D2FF;
   --sk-ink: #050814;
@@ -1119,8 +1128,632 @@ button {
 @media (prefers-reduced-motion: reduce) {
   .p3-panel-enter,
   .p3-mobile-drawer,
-  .modal-backdrop {
+  .modal-backdrop,
+  .p3-border-beam,
+  .p3-hud-status-dot,
+  .p3-timeline-node.active::after {
     animation: none !important;
+  }
+  .p3-holo-card {
+    transform: none !important;
+  }
+}
+
+/* ==========================================================================
+   21ST.DEV INTEGRATED UI COMPONENTS (HUD, HOLOGRAPHIC CARDS, CMD PALETTE)
+   ========================================================================== */
+
+/* HUD Status Badge & Ctrl+K Trigger Pill */
+.p3-hud-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.22rem 0.65rem;
+  background: rgba(4, 11, 34, 0.9);
+  border: 1px solid var(--hud-tone, var(--p3-cyan));
+  box-shadow: 2px 2px 0 #000, 0 0 12px rgba(0, 210, 255, 0.22);
+  font-family: var(--font-p3-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #E0F7FF;
+  letter-spacing: 0.05em;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.p3-hud-status-badge:hover {
+  transform: translateY(-1px);
+  box-shadow: 3px 3px 0 #000, 0 0 18px rgba(0, 210, 255, 0.45);
+}
+
+.p3-hud-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--hud-tone, var(--p3-cyan));
+  box-shadow: 0 0 8px var(--hud-tone, var(--p3-cyan));
+  animation: p3HudPulse 1.8s ease-in-out infinite;
+}
+
+.p3-hud-status-label {
+  color: #94A3B8;
+}
+
+.p3-hud-status-state {
+  color: var(--hud-tone, var(--p3-cyan));
+  font-weight: 800;
+}
+
+@keyframes p3HudPulse {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.8);
+  }
+}
+
+.p3-cmd-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42rem;
+  padding: 0.24rem 0.65rem;
+  background: rgba(0, 210, 255, 0.12);
+  border: 1px solid var(--p3-cyan);
+  color: var(--p3-cyan);
+  font-family: var(--font-p3-mono);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  cursor: pointer;
+  box-shadow: 2px 2px 0 #000;
+  transition: all 0.15s ease;
+}
+
+.p3-cmd-trigger:hover {
+  background: var(--p3-cyan);
+  color: #050814;
+}
+
+.p3-cmd-trigger kbd {
+  background: rgba(0, 0, 0, 0.45);
+  color: #FFE600;
+  border: 1px solid rgba(255, 230, 0, 0.4);
+  padding: 0.05rem 0.3rem;
+  font-size: 0.65rem;
+  font-family: var(--font-p3-mono);
+}
+
+/* Protagonist HUD Targeting Reticle Overlay (21st.dev id: 7489) */
+.p3-targeting-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 2;
+  opacity: 0.82;
+  transition: opacity 0.25s ease;
+}
+
+.p3-protagonist-frame:hover .p3-targeting-overlay {
+  opacity: 1;
+}
+
+.p3-targeting-svg {
+  width: 92%;
+  height: auto;
+  filter: drop-shadow(0 0 8px rgba(0, 210, 255, 0.55));
+}
+
+.p3-targeting-controls {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 4;
+  display: flex;
+  gap: 0.3rem;
+}
+
+.p3-targeting-btn {
+  background: rgba(4, 11, 34, 0.85);
+  border: 1px solid var(--p3-cyan);
+  color: var(--p3-cyan);
+  font-family: var(--font-p3-mono);
+  font-size: 0.64rem;
+  font-weight: 800;
+  padding: 0.18rem 0.45rem;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  box-shadow: 2px 2px 0 #000;
+  transition: all 0.15s ease;
+}
+
+.p3-targeting-btn:hover {
+  background: var(--p3-cyan);
+  color: #050814;
+}
+
+/* Holographic 3D Tilt + Spotlight + Border Beam Card */
+.p3-holo-card {
+  position: relative;
+  overflow: hidden;
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s ease, box-shadow 0.2s ease;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+.p3-holo-spotlight {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    360px circle at var(--holo-x, 50%) var(--holo-y, 50%),
+    var(--holo-spot, rgba(0, 210, 255, 0.22)),
+    transparent 65%
+  );
+  transition: opacity 0.22s ease;
+  z-index: 1;
+}
+
+.p3-holo-card:hover .p3-holo-spotlight {
+  opacity: 1;
+}
+
+.p3-holo-content {
+  position: relative;
+  z-index: 2;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: inherit;
+  gap: inherit;
+}
+
+@property --p3-beam-angle {
+  syntax: '<angle>';
+  initial-value: 0deg;
+  inherits: false;
+}
+
+@keyframes p3BeamSpin {
+  to {
+    --p3-beam-angle: 360deg;
+  }
+}
+
+.p3-border-beam {
+  position: absolute;
+  inset: 0;
+  padding: 2px;
+  pointer-events: none;
+  z-index: 1;
+  background: conic-gradient(
+    from var(--p3-beam-angle),
+    transparent 0deg,
+    transparent 255deg,
+    var(--p3-beam-color, var(--p3-cyan)) 315deg,
+    #FFFFFF 345deg,
+    transparent 360deg
+  );
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  animation: p3BeamSpin 4.2s linear infinite;
+  opacity: 0.75;
+}
+
+.p3-holo-card.has-beam:hover .p3-border-beam {
+  opacity: 1;
+}
+
+/* HUD Area Chart (21st.dev id: 2546) */
+.p3-hud-chart {
+  position: relative;
+  width: 100%;
+  background: rgba(4, 9, 26, 0.88);
+  overflow: hidden;
+}
+
+.p3-hud-chart-frame {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.p3-hud-chart-header {
+  position: absolute;
+  top: 8px;
+  left: 12px;
+  right: 14px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  font-family: var(--font-p3-mono);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  z-index: 4;
+  pointer-events: none;
+}
+
+.p3-hud-chart-readout {
+  color: #E0F7FF;
+  background: rgba(0, 0, 0, 0.65);
+  border: 1px solid rgba(0, 210, 255, 0.4);
+  padding: 0.1rem 0.45rem;
+}
+
+.p3-hud-chart-canvas {
+  position: absolute;
+  inset: 4px 6px 4px 4px;
+  z-index: 2;
+  clip-path: polygon(0.5% 0.5%, 99.5% 0.5%, 99.5% 89%, 90% 99%, 0.5% 99%);
+}
+
+/* Vertical Career Deployment Timeline (StatsPanel) */
+.p3-timeline {
+  position: relative;
+  padding-left: 1.85rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.4rem;
+}
+
+.p3-timeline::before {
+  content: '';
+  position: absolute;
+  left: 9px;
+  top: 12px;
+  bottom: 12px;
+  width: 2px;
+  background: linear-gradient(180deg, var(--p3-cyan), rgba(0, 210, 255, 0.2));
+}
+
+.p3-timeline-item {
+  position: relative;
+}
+
+.p3-timeline-node {
+  position: absolute;
+  left: -1.85rem;
+  top: 1.35rem;
+  width: 20px;
+  height: 20px;
+  background: #050814;
+  border: 2.5px solid var(--node-color, var(--p3-cyan));
+  transform: rotate(45deg);
+  box-shadow: 0 0 12px var(--node-color, var(--p3-cyan));
+  z-index: 3;
+}
+
+.p3-timeline-node.active::after {
+  content: '';
+  position: absolute;
+  inset: -6px;
+  border: 1.5px solid var(--node-color, var(--p3-cyan));
+  animation: p3HudPulse 1.8s ease-in-out infinite;
+}
+
+/* Tactical Command Palette (Ctrl+K / Cmd+K) */
+.p3-cmd-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 3000;
+  background: rgba(2, 6, 20, 0.82);
+  backdrop-filter: blur(10px);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 9vh 1rem 1rem;
+  animation: fadeIn 0.14s ease-out;
+}
+
+.p3-cmd-dialog {
+  width: 100%;
+  max-width: 620px;
+  background: #060D26;
+  border: 2.5px solid var(--p3-cyan);
+  box-shadow: 8px 8px 0 #000, 0 0 42px rgba(0, 210, 255, 0.35);
+  overflow: hidden;
+  clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 18px 100%, 0 calc(100% - 18px));
+}
+
+.p3-cmd-header {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.85rem 1.1rem;
+  border-bottom: 1.5px solid var(--p3-border);
+  background: rgba(4, 9, 28, 0.95);
+}
+
+.p3-cmd-input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: none;
+  color: #FFFFFF;
+  font-family: var(--font-p3-tech);
+  font-size: 1.05rem;
+  font-weight: 600;
+  outline: none;
+}
+
+.p3-cmd-input::placeholder {
+  color: #64748B;
+}
+
+.p3-cmd-close {
+  width: 34px;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid var(--p3-border);
+  color: #CBD5E1;
+  background: rgba(14, 23, 56, 0.8);
+}
+
+.p3-cmd-close:hover {
+  border-color: var(--p3-cyan);
+  color: var(--p3-cyan);
+}
+
+.p3-cmd-list {
+  max-height: 52vh;
+  overflow-y: auto;
+  padding: 0.5rem;
+}
+
+.p3-cmd-group {
+  padding: 0.45rem 0.65rem 0.25rem;
+  font-family: var(--font-p3-mono);
+  font-size: 0.68rem;
+  font-weight: 800;
+  color: var(--p3-cyan);
+  letter-spacing: 0.08em;
+}
+
+.p3-cmd-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.6rem 0.75rem;
+  text-align: left;
+  border: 1px solid transparent;
+  color: #E2E8F0;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+
+.p3-cmd-item.active {
+  background: rgba(0, 210, 255, 0.16);
+  border-color: var(--p3-cyan);
+  box-shadow: 3px 3px 0 #000;
+}
+
+.p3-cmd-item-left {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  min-width: 0;
+}
+
+.p3-cmd-item-icon {
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 210, 255, 0.1);
+  border: 1px solid rgba(0, 210, 255, 0.35);
+  color: var(--p3-cyan);
+}
+
+.p3-cmd-item-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.p3-cmd-item-title {
+  font-family: var(--font-p3-tech);
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: #FFFFFF;
+}
+
+.p3-cmd-item-sub {
+  font-family: var(--font-p3-mono);
+  font-size: 0.72rem;
+  color: #94A3B8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.p3-cmd-shortcut {
+  flex-shrink: 0;
+  font-family: var(--font-p3-mono);
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--p3-gold);
+  background: rgba(255, 230, 0, 0.1);
+  border: 1px solid rgba(255, 230, 0, 0.35);
+  padding: 0.12rem 0.45rem;
+}
+
+.p3-cmd-empty {
+  padding: 2rem 1rem;
+  text-align: center;
+  font-family: var(--font-p3-mono);
+  font-size: 0.85rem;
+  color: #94A3B8;
+}
+
+.p3-cmd-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0.6rem 1rem;
+  border-top: 1px solid var(--p3-border);
+  background: rgba(4, 9, 28, 0.95);
+  font-family: var(--font-p3-mono);
+  font-size: 0.7rem;
+  color: #94A3B8;
+}
+
+.p3-cmd-footer kbd {
+  background: #0E1738;
+  border: 1px solid var(--p3-border);
+  color: var(--p3-gold);
+  padding: 0.05rem 0.32rem;
+}
+
+.p3-cmd-footer-touch {
+  display: none;
+}
+
+.p3-holo-card,
+.p3-timeline-item {
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* Disable cursor spotlight & sticky hover transforms on touchscreens */
+@media (hover: none), (pointer: coarse) {
+  .p3-holo-spotlight {
+    display: none !important;
+  }
+  .p3-holo-card {
+    transform: none !important;
+    touch-action: manipulation;
+  }
+  .p3-holo-card:active {
+    transform: scale(0.992) !important;
+  }
+}
+
+@media (max-width: 980px) {
+  .p3-targeting-controls {
+    display: none !important;
+  }
+  .p3-targeting-svg {
+    width: auto;
+    height: 82px;
+    max-width: 100%;
+  }
+  .p3-cmd-trigger {
+    min-height: 36px;
+    padding: 0.25rem 0.6rem;
+    touch-action: manipulation;
+  }
+  .p3-cmd-trigger kbd {
+    display: none;
+  }
+  .p3-hud-status-badge {
+    min-height: 34px;
+    padding: 0.2rem 0.5rem;
+  }
+  .p3-timeline {
+    padding-left: 1.35rem;
+  }
+  .p3-timeline-node {
+    left: -1.35rem;
+    width: 14px;
+    height: 14px;
+  }
+}
+
+@media (max-width: 640px) {
+  .p3-hud-status-badge {
+    font-size: 0.66rem;
+    padding: 0.18rem 0.45rem;
+  }
+  .p3-cmd-trigger {
+    min-height: 36px;
+    font-size: 0.68rem;
+  }
+  .p3-project-card {
+    padding: 1.05rem 0.95rem !important;
+  }
+  .p3-hud-chart {
+    height: 165px !important;
+  }
+  .p3-hud-chart-header {
+    top: 6px;
+    left: 10px;
+    right: 10px;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+    font-size: 0.63rem;
+  }
+  .p3-hud-chart-readout {
+    padding: 0.08rem 0.35rem;
+  }
+  .p3-timeline {
+    padding-left: 1.15rem;
+    gap: 1.05rem;
+  }
+  .p3-timeline::before {
+    left: 5px;
+  }
+  .p3-timeline-node {
+    left: -1.15rem;
+    width: 12px;
+    height: 12px;
+    top: 1.1rem;
+  }
+  .p3-cmd-backdrop {
+    padding: max(0.65rem, env(safe-area-inset-top)) 0.55rem 0.65rem;
+  }
+  .p3-cmd-dialog {
+    max-height: 82dvh;
+    display: flex;
+    flex-direction: column;
+    clip-path: none;
+    border-radius: 10px;
+  }
+  .p3-cmd-header {
+    padding: 0.65rem 0.8rem;
+  }
+  .p3-cmd-input {
+    font-size: 1rem;
+  }
+  .p3-cmd-close {
+    width: 44px;
+    height: 44px;
+    touch-action: manipulation;
+  }
+  .p3-cmd-list {
+    max-height: 55dvh;
+    flex: 1;
+    -webkit-overflow-scrolling: touch;
+  }
+  .p3-cmd-item {
+    min-height: 48px;
+    padding: 0.65rem 0.65rem;
+    touch-action: manipulation;
+  }
+  .p3-cmd-footer {
+    padding: 0.55rem 0.8rem;
+    font-size: 0.66rem;
+  }
+  .p3-cmd-footer-kbd {
+    display: none;
+  }
+  .p3-cmd-footer-touch {
+    display: inline;
   }
 }
 
